@@ -55,15 +55,14 @@ fn main() {
         if std::path::Path::new(ico).exists() {
             res.set_icon(ico);
         }
-        res.set("ProductName", if nightly { "FigCraft Nightly" } else { "FigCraft" })
-            .set("FileDescription", if nightly { "FigCraft Nightly interface design and prototyping" } else { "FigCraft" })
+        res.set("ProductName", if nightly { "Aha Thread Nightly" } else { "Aha Thread" })
+            .set("FileDescription", if nightly { "Aha Thread Nightly interface design and prototyping" } else { "Aha Thread" })
             .set("CompanyName", "ArtCraft")
             .set("OriginalFilename", "figcraft.exe")
             .set("InternalName", "figcraft");
-        if nightly {
-            // The Launcher verifies the PE ProductVersion against the exact feed identity, not FileVersion.
-            res.set("ProductVersion", &built_version);
-        }
+        // Explicit for both channels; the launch protocol still uses the original CLI name.
+        res.set("ProductVersion", &built_version);
+        res.set("Comments", if nightly { "figcraft/nightly-v1" } else { "figcraft/stable" });
         if let Err(e) = res.compile() {
             if std::env::var_os("FIGCRAFT_REQUIRE_WINRES").is_some() {
                 // The workspace denies `clippy::panic`, build scripts included: stop the build with

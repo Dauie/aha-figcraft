@@ -82,7 +82,7 @@ figcraft.exe",
 
 {}",
         trf("FigCraft couldn't open its window: {error}", &[("error", &error)]),
-        trf("If it keeps happening, please report it at {link} with this message.", &[("link", &ISSUES)])
+        trf("Upstream FigCraft issues: {link}. Do not send private diagnostics.", &[("link", &ISSUES)])
     )
 }
 
@@ -191,20 +191,20 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
             if crate::channel::is_nightly() {
                 let build = crate::channel::describe();
                 ui.label(RichText::new(build).color(t.text_secondary).font(regular(11.0)));
-                ui.hyperlink_to("Report a problem", "https://github.com/storytold/figcraft/issues/new/choose");
+                ui.hyperlink_to("Upstream FigCraft issues", "https://github.com/storytold/figcraft/issues/new/choose");
             }
         });
     });
     ui.add_space(12.0);
     ui.label(tr(
-        "Interface design and prototyping. A free, open-source, clean-room design tool written from scratch in Rust, part of the ArtCraft Crafting Apps.",
+        "Interface design and prototyping. A free, open-source, clean-room design tool written from scratch in Rust, an independent Aha Studio fork of FigCraft.",
     ));
     ui.add_space(8.0);
     ui.hyperlink_to("getartcraft.com/apps/figcraft", "https://getartcraft.com/apps/figcraft");
-    ui.hyperlink_to(tr("Join us on Discord"), "https://discord.gg/artcraft");
+    ui.hyperlink_to(tr("Upstream ArtCraft Discord"), "https://discord.gg/artcraft");
     ui.add_space(8.0);
     ui.label(
-        RichText::new(tr("Dual-licensed MIT OR Apache-2.0. Made by the ArtCraft team and community.")).color(t.text_secondary).font(regular(11.0)),
+        RichText::new(tr("Dual-licensed MIT OR Apache-2.0. Upstream FigCraft by the ArtCraft team and community.")).color(t.text_secondary).font(regular(11.0)),
     );
 }
 
@@ -270,7 +270,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     let t = Tokens::get(ctx);
     if app.ui.about {
         let mut open = true;
-        window(tr("About FigCraft"), ctx).open(&mut open).show(ctx, |ui| {
+        window(tr("About Aha Thread"), ctx).open(&mut open).show(ctx, |ui| {
             ui.set_width(ABOUT_WIDTH);
             tab_strip(ui, &t, &AboutTab::ALL, AboutTab::label, &mut app.ui.about_tab, semibold(11.0));
             ui.add_space(12.0);

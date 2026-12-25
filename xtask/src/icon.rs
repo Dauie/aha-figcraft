@@ -1,4 +1,4 @@
-//! The app icon: rasterises the master `assets/app-icon/figcraft.svg` (the chameleon, see
+//! The app icon: rasterises the master `assets/app-icon/figcraft.svg` (Aha Thread, see
 //! `assets/app-icon/README.md`) with the `resvg` CLI (`cargo install resvg`). Writes
 //! figcraft-<size>.png (macOS grid), the hicolor theme and figcraft.ico. The outputs are
 //! committed, so building and packaging never need `resvg`.
@@ -6,9 +6,9 @@
 use std::path::Path;
 use std::process::Command;
 
-const VIEW_BOX: &str = r#"viewBox="0 0 512 512""#;
-/// macOS: the 512-unit tile padded onto Apple's 824/1024 icon grid (transparent margin).
-const MAC_VIEW_BOX: &str = r#"viewBox="-62 -62 636 636""#;
+const VIEW_BOX: &str = r#"viewBox="0 0 256 256""#;
+/// macOS: the 256-unit tile padded onto Apple's 824/1024 icon grid (transparent margin).
+const MAC_VIEW_BOX: &str = r#"viewBox="-31.067961165048544 -31.067961165048544 318.1359223300971 318.1359223300971""#;
 
 fn render(svg: &Path, size: u32, out: &Path) -> bool {
     let s = size.to_string();
@@ -54,7 +54,9 @@ pub fn generate(root: &Path) -> bool {
             render(&tile, *s, &png).then(|| std::fs::read(png).ok()).flatten()
         })
         .collect();
-    ok &= pngs.len() == sizes.len();
+    if !ok || pngs.len() != sizes.len() {
+        return false; // Do not publish a partial ICO with mislabelled frames.
+    }
     let mut ico = vec![0, 0, 1, 0, pngs.len() as u8, 0];
     let mut offset = 6 + 16 * pngs.len() as u32;
     for (s, png) in sizes.iter().zip(&pngs) {
@@ -68,30 +70,26 @@ pub fn generate(root: &Path) -> bool {
         ico.extend_from_slice(png);
     }
     let ico_path = dir.join("figcraft.ico");
-    let _ = std::fs::remove_file(&ico_path);
     ok &= std::fs::write(&ico_path, ico).is_ok();
-    // QtSvg drops a path whose data is over roughly 250 KB. The traced -small.svg is one 459 KB
-    // ink path and renders as a flat silhouette in Qt-based launchers, so the scalable icon wraps
-    // the 512 px render instead.
-    // Qt 5.15's QtSvg reads xlink:href on <image>; newer renderers read href. Keep both.
     let sd = dir.join("hicolor/scalable/apps");
     let _ = std::fs::create_dir_all(&sd);
     let target = sd.join("ai.storyteller.figcraft.svg");
-    let png = dir.join("hicolor/512x512/apps/ai.storyteller.figcraft.png");
-    match std::fs::read(&png) {
-        Ok(bytes) => {
-            use base64::Engine as _;
-            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-            let svg = format!(
-                "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 512 512\"><image width=\"512\" height=\"512\" href=\"data:image/png;base64,{data}\" xlink:href=\"data:image/png;base64,{data}\"/></svg>\n"
-            );
-            ok &= std::fs::write(&target, svg).is_ok();
-        }
-        Err(error) => {
-            eprintln!("icon: cannot read {}: {error}", png.display());
-            ok = false;
-        }
-    }
+    ok &= std::fs::write(dir.join("figcraft-small.svg"), &master).is_ok();
+    ok &= std::fs::write(&target, master).is_ok();
     eprintln!("icon: wrote {}", dir.display());
     ok
+}
+
+#[cfg(test)]
+#[test]
+fn studio_exports_keep_mac_grid_and_shell_sizes() {
+    let ico = include_bytes!("../../assets/app-icon/figcraft.ico");
+    assert_eq!(&ico[..6], &[0, 0, 1, 0, 9, 0]);
+    for (i, size) in [16u8, 20, 24, 32, 40, 48, 64, 128, 0].into_iter().enumerate() {
+        let offset = 6 + 16 * i;
+        assert_eq!(&ico[offset..offset + 2], &[size, size]);
+    }
+    let values: Vec<f64> = MAC_VIEW_BOX.split('"').nth(1).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect();
+    assert!((256.0 / values[2] * 1024.0 - 824.0).abs() < 1e-8);
+    assert!((-values[0] / values[2] * 1024.0 - 100.0).abs() < 1e-8);
 }

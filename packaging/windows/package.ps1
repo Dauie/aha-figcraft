@@ -107,9 +107,10 @@ foreach ($check in $checks) {
   if ($h.Subsystem -ne $check[1]) { throw "$($check[0]) has PE subsystem $($h.Subsystem), expected $($check[1])" }
   Write-Output "ok $($check[0]): $Arch, PE subsystem $($h.Subsystem)"
 }
-if ((Get-Item -LiteralPath (Join-Path $Bin 'figcraft.exe')).VersionInfo.ProductName -eq 'FigCraft Nightly') {
-  throw 'a nightly executable cannot be packaged as stable'
-}
+. (Join-Path $PSScriptRoot 'studio-identity.ps1')
+$StudioExe = Join-Path $Bin 'figcraft.exe'
+$StudioInfo = (Get-Item -LiteralPath $StudioExe -ErrorAction Stop).VersionInfo
+Assert-StudioGui $StudioInfo $Version 'stable' (Read-StudioHeader $StudioExe) $Machine
 $Stage = Join-Path $TargetDir "windows-package\$Arch"
 Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
@@ -117,6 +118,9 @@ New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 Copy-Item -LiteralPath (Join-Path $Root 'NOTICE') -Destination $Stage
 $Exes = $Bins | ForEach-Object { "$_.exe" }
 foreach ($exe in $Exes) { Copy-Item (Join-Path $Bin $exe) $Stage }
+$StudioExe = Join-Path $Stage 'figcraft.exe'
+$StudioInfo = (Get-Item -LiteralPath $StudioExe -ErrorAction Stop).VersionInfo
+Assert-StudioGui $StudioInfo $Version 'stable' (Read-StudioHeader $StudioExe) $Machine
 
 $SignFiles = @($Exes | ForEach-Object { Join-Path $Stage $_ })
 & (Join-Path $PSScriptRoot 'sign.ps1') @SignFiles

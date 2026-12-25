@@ -41,6 +41,7 @@ pub fn start() {
         };
         let Some(canvas) = document.get_element_by_id(CANVAS_ID).and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok()) else {
             log::error!("missing <canvas id=\"{CANVAS_ID}\">");
+            crate::aha_handoff::failed();
             return;
         };
         // Host modes (`craft-web-host`): `?host=parent`, a same-origin page framing FigCraft, opens
@@ -82,6 +83,7 @@ pub fn start() {
                 Box::new(move |cc| {
                     // The UI runtime FigCraft's egui UI is hosted by; the page owns the canvas, so it has no window system.
                     figcraft_ui_egui::framework::install_headless(&cc.egui_ctx);
+                    crate::aha_handoff::install(&cc.egui_ctx);
                     if let Some(rs) = &cc.wgpu_render_state {
                         log::info!("figcraft-web: wgpu backend {:?}", rs.adapter.get_info().backend);
                     }
@@ -191,6 +193,7 @@ pub fn start() {
                 }),
             )
             .await;
+        crate::aha_handoff::started(result.is_ok());
         // Ready only once the runner is up: starting can still fail after the app is made.
         if let Some(bridge) = &bridge {
             match &result {
@@ -201,7 +204,7 @@ pub fn start() {
         if let Some(el) = document.get_element_by_id(LOADING_ID) {
             match result {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>FigCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
+                Err(e) => el.set_text_content(Some(&format!("Aha Thread failed to start: {e:?}. A browser with WebGPU or WebGL2 is required."))),
             }
         }
     });
