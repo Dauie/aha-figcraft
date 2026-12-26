@@ -123,10 +123,8 @@ pub fn start() {
                     // embed above all: the page framing it must never get this site's files.
                     let editor = app_bridge.is_none() && present.is_none() && embed.is_none();
                     let recovered = crate::recovery::reopen(&mut session, editor, take_unsaved);
-                    // Live sessions: the browser joins sessions and publishes files to servers;
-                    // whatever arrives on the socket wakes the page for a frame.
-                    let ctx = cc.egui_ctx.clone();
-                    session.live.install(Box::new(figcraft_collab_net::NetLink::new(std::sync::Arc::new(move || ctx.request_repaint()))));
+                    // No link for live sessions is installed: the web edition has no online sharing
+                    // (`figcraft_engine::live::ONLINE`), and every command of it answers that it needs one.
                     let shortcuts = crate::kept::KeptShortcuts::new(&session.prefs);
                     let music = crate::kept::KeptTimerMusic::new(&session.prefs);
                     let sticker_recents = crate::kept::KeptStickerRecents::new(&session.prefs);
@@ -355,6 +353,9 @@ impl eframe::App for WebShell {
         // The host hears when unsaved changes appear or go away (crate::host).
         if let Some(bridge) = &self.host {
             bridge.set_dirty(self.fig.session.docs.iter().any(|d| d.is_dirty()));
+        } else {
+            // Closing or reloading the tab asks first while a file is unsaved.
+            craft_quit::web::hold_leave(self.fig.session.docs.iter().any(|d| d.is_dirty()));
         }
         self.fig.close_path(ctx);
     }

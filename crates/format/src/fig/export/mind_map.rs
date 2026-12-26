@@ -237,7 +237,7 @@ impl<'d> Exporter<'d> {
             ));
         }
         if !tree.marked.is_empty() {
-            self.warn("mind map branches were written as their nodes' parent links: their colour, ends, dashes and weight, and the nodes' text sizes, line heights, letter spacing and variable font axis values, reopen as FigCraft's own");
+            self.warn("mind map branches were written as their nodes' parent links: their colour, ends, dashes and weight, and the nodes' text sizes, line heights, letter spacing and variable font axis values, reopen as Aha Thread's own");
         }
         self.mind = tree;
     }

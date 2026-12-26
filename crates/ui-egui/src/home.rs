@@ -268,7 +268,7 @@ fn sidebar(app: &mut FigApp, ui: &mut Ui, t: &Tokens, left: Rect) {
     });
     y += widgets::FIELD_H + 12.0;
     for (i, (section, icon, label)) in Section::ALL.into_iter().enumerate() {
-        if section.library() && !crate::home_projects::available() {
+        if section.library() && !crate::home_projects::available() || section == Section::Online && !figcraft_engine::live::ONLINE {
             continue;
         }
         if i == 3 {
@@ -547,7 +547,8 @@ fn getting_started(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
     let width = ui.available_width().min(3.0 * CARD_W + 2.0 * GAP);
     let columns = if width >= 720.0 { 3 } else { 1 };
     let (cell_w, cell_h) = ((width - 32.0) / columns as f32, 62.0);
-    let rows = TIPS.len().div_ceil(columns);
+    let tips: Vec<_> = TIPS.into_iter().filter(|(.., command)| figcraft_engine::live::ONLINE || !command.starts_with("collab.")).collect();
+    let rows = tips.len().div_ceil(columns);
     let (rect, _) = ui.allocate_exact_size(vec2(width, 52.0 + rows as f32 * cell_h + 8.0), Sense::hover());
     a11y::container_bounds(ui, rect);
     ui.painter().rect_filled(rect, CornerRadius::same(8), t.field);
@@ -567,7 +568,7 @@ fn getting_started(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
         app.run("help.gettingStarted", json!({"show": false}));
         app.save_prefs();
     }
-    for (i, (title, line, command)) in TIPS.into_iter().enumerate() {
+    for (i, (title, line, command)) in tips.into_iter().enumerate() {
         let cell = Rect::from_min_size(
             rect.min + vec2(16.0 + (i % columns) as f32 * cell_w, 48.0 + (i / columns) as f32 * cell_h),
             vec2(cell_w - 16.0, cell_h),

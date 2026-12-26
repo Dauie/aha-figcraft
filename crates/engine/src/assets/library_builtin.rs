@@ -73,6 +73,6 @@ pub(crate) fn load(path: &str) -> crate::Result<Arc<PublishedLibrary>> {
     match get(path) {
         Some(Ok(lib)) => Ok(lib.clone()),
         Some(Err(e)) => Err(crate::EngineError::Other(format!("the built-in library can't be read ({e})"))),
-        None => Err(crate::EngineError::Other(format!("{path}: this version of FigCraft has no such built-in library"))),
+        None => Err(crate::EngineError::Other(format!("{path}: this version of Aha Thread has no such built-in library"))),
     }
 }

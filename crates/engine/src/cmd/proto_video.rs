@@ -12,7 +12,7 @@ use crate::params::{bool_of, get, req_index, req_targets};
 use crate::{Result, Session, bad, spec};
 
 /// What every video answer says: FigCraft plays videos without sound (Mute is kept all the same).
-pub const NO_SOUND: &str = "FigCraft plays videos without sound: Mute is saved, but nothing is heard either way";
+pub const NO_SOUND: &str = "Aha Thread plays videos without sound: Mute is saved, but nothing is heard either way";
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![spec!(

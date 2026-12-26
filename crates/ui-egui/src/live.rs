@@ -35,7 +35,7 @@ pub mod agent;
 
 /// In the browser: what joining needs (a page can't host, and https pages can't reach `ws://`).
 const BROWSER_NOTE: &str = tr_noop(
-    "In the browser you can join sessions the desktop app hosts and files on a FigCraft server. A page opened over https reaches other computers only through wss:// links (a server behind TLS).",
+    "In the browser you can join sessions the desktop app hosts and files on an Aha Thread server. A page opened over https reaches other computers only through wss:// links (a server behind TLS).",
 );
 
 /// How undo works in a session (per person).
@@ -799,61 +799,63 @@ pub fn share_popover(app: &mut FigApp, anchor: &egui::Response) {
         let t = Tokens::get(ui.ctx());
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.set_max_width(300.0);
-        // Menus lay out justified and don't wrap: the session's notes wrap, left-aligned, within
-        // the popover's width.
-        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-            ui.add_space(4.0);
-            let status = app.session.live().status.clone();
-            let role = app.session.live().role();
-            let others = app.session.live().peers.len();
-            let published = app.session.live().published.is_some();
-            let share = app.session.live().share.clone().filter(|_| status.active());
-            let title = if status.active() { tr("Live session") } else { tr("Share this file") };
-            ui.label(egui::RichText::new(title).font(semibold(12.0)));
-            // Connecting with a tab already chosen and nobody's welcome yet: the upload.
-            let publishing = status == Status::Connecting && role.is_none() && app.session.live().doc_uid.is_some();
-            let (line, col) = match (&status, role) {
-                (Status::Off, _) => (String::new(), t.text_secondary),
-                // On the server and not shared at the moment: the file is its owner's alone.
-                (Status::Live, _) if share.as_ref().is_some_and(|s| s.links.is_none()) => (tr("Not shared").to_string(), t.text_secondary),
-                (Status::Live, _) if share.as_ref().is_some_and(|s| s.via == Via::Online) => {
-                    (trf("Sharing online · {people}", &[("people", &people_count(others))]), t.success)
+        if figcraft_engine::live::ONLINE {
+            // Menus lay out justified and don't wrap: the session's notes wrap, left-aligned, within
+            // the popover's width.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                ui.add_space(4.0);
+                let status = app.session.live().status.clone();
+                let role = app.session.live().role();
+                let others = app.session.live().peers.len();
+                let published = app.session.live().published.is_some();
+                let share = app.session.live().share.clone().filter(|_| status.active());
+                let title = if status.active() { tr("Live session") } else { tr("Share this file") };
+                ui.label(egui::RichText::new(title).font(semibold(12.0)));
+                // Connecting with a tab already chosen and nobody's welcome yet: the upload.
+                let publishing = status == Status::Connecting && role.is_none() && app.session.live().doc_uid.is_some();
+                let (line, col) = match (&status, role) {
+                    (Status::Off, _) => (String::new(), t.text_secondary),
+                    // On the server and not shared at the moment: the file is its owner's alone.
+                    (Status::Live, _) if share.as_ref().is_some_and(|s| s.links.is_none()) => (tr("Not shared").to_string(), t.text_secondary),
+                    (Status::Live, _) if share.as_ref().is_some_and(|s| s.via == Via::Online) => {
+                        (trf("Sharing online · {people}", &[("people", &people_count(others))]), t.success)
+                    }
+                    (Status::Live, _) if share.is_some() => (trf("Sharing on your network · {people}", &[("people", &people_count(others))]), t.success),
+                    (Status::Connecting, _) if share.is_some() => (tr("Starting to share…").to_string(), t.text_secondary),
+                    (Status::Live, Some(Role::Host)) => (trf("Live · {people}", &[("people", &people_count(others))]), t.success),
+                    (Status::Live, _) if published => (trf("Published · {people}", &[("people", &people_count(others))]), t.success),
+                    (Status::Connecting, _) if publishing => (tr("Publishing…").to_string(), t.text_secondary),
+                    (Status::Live, _) => {
+                        let file = app.session.live().info.as_ref().map(|i| i.file_name.clone()).unwrap_or_default();
+                        (if file.is_empty() { tr("Joined").to_string() } else { trf("Joined {file}", &[("file", &file)]) }, t.success)
+                    }
+                    (Status::Reconnecting { attempt }, _) => {
+                        (trf("Connection lost, reconnecting (attempt {attempt})…", &[("attempt", attempt)]), t.text_secondary)
+                    }
+                    (Status::Failed { reason }, _) => (failure_text(reason).into_owned(), t.danger),
+                    _ => (tr(&status.label()).to_string(), t.text_secondary),
+                };
+                if !line.is_empty() {
+                    widgets::label(ui, &line, col);
                 }
-                (Status::Live, _) if share.is_some() => (trf("Sharing on your network · {people}", &[("people", &people_count(others))]), t.success),
-                (Status::Connecting, _) if share.is_some() => (tr("Starting to share…").to_string(), t.text_secondary),
-                (Status::Live, Some(Role::Host)) => (trf("Live · {people}", &[("people", &people_count(others))]), t.success),
-                (Status::Live, _) if published => (trf("Published · {people}", &[("people", &people_count(others))]), t.success),
-                (Status::Connecting, _) if publishing => (tr("Publishing…").to_string(), t.text_secondary),
-                (Status::Live, _) => {
-                    let file = app.session.live().info.as_ref().map(|i| i.file_name.clone()).unwrap_or_default();
-                    (if file.is_empty() { tr("Joined").to_string() } else { trf("Joined {file}", &[("file", &file)]) }, t.success)
+                if let Some((text, done)) = upload_status(app.session.live()) {
+                    widgets::label(ui, &text, t.text_secondary);
+                    if let Some(done) = done {
+                        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
+                        paint_upload_bar(ui.painter(), r, Some(done), &t);
+                    }
                 }
-                (Status::Reconnecting { attempt }, _) => {
-                    (trf("Connection lost, reconnecting (attempt {attempt})…", &[("attempt", attempt)]), t.text_secondary)
+                match (&status, role, &share) {
+                    (Status::Off | Status::Failed { .. }, ..) => start_ui(app, ui, &t),
+                    (Status::Live, _, Some(share)) if share.links.is_none() => private_ui(app, ui, &t, share),
+                    (_, _, Some(share)) => share_ui(app, ui, &t, share),
+                    (Status::Live, Some(Role::Host), _) => host_ui(app, ui),
+                    _ => guest_ui(app, ui, &t),
                 }
-                (Status::Failed { reason }, _) => (failure_text(reason).into_owned(), t.danger),
-                _ => (tr(&status.label()).to_string(), t.text_secondary),
-            };
-            if !line.is_empty() {
-                widgets::label(ui, &line, col);
-            }
-            if let Some((text, done)) = upload_status(app.session.live()) {
-                widgets::label(ui, &text, t.text_secondary);
-                if let Some(done) = done {
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
-                    paint_upload_bar(ui.painter(), r, Some(done), &t);
-                }
-            }
-            match (&status, role, &share) {
-                (Status::Off | Status::Failed { .. }, ..) => start_ui(app, ui, &t),
-                (Status::Live, _, Some(share)) if share.links.is_none() => private_ui(app, ui, &t, share),
-                (_, _, Some(share)) => share_ui(app, ui, &t, share),
-                (Status::Live, Some(Role::Host), _) => host_ui(app, ui),
-                _ => guest_ui(app, ui, &t),
-            }
-        });
-        ui.separator();
+            });
+            ui.separator();
+        }
         if menu_item(ui, tr("Export…"), "") {
             app.ui.export_preview = true;
             ui.close();
@@ -1349,7 +1351,7 @@ fn share_ui(app: &mut FigApp, ui: &mut Ui, t: &Tokens, share: &Share) {
                     app.clipboard_set_text(&code);
                     app.toast(tr("Join code copied"));
                 }
-                if widgets::button(ui, tr("Copy link"), false, true).on_hover_text(tr("An invite link that opens FigCraft and joins")).clicked() {
+                if widgets::button(ui, tr("Copy link"), false, true).on_hover_text(tr("An invite link that opens Aha Thread and joins")).clicked() {
                     app.clipboard_set_text(&link);
                     app.toast(tr("Invite link copied"));
                 }
@@ -1698,7 +1700,7 @@ pub fn publish_dialog(app: &mut FigApp, ctx: &egui::Context) {
         ui.set_width(380.0);
         widgets::label(
             ui,
-            tr("Uploads this file to a FigCraft server and keeps this tab in sync with it. You get a link to edit and a link to view."),
+            tr("Uploads this file to an Aha Thread server and keeps this tab in sync with it. You get a link to edit and a link to view."),
             t.text,
         );
         widgets::label(ui, tr("Server address"), t.text_secondary);

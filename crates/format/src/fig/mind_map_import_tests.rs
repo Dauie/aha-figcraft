@@ -130,7 +130,7 @@ fn a_three_level_map_is_one_native_mind_map() {
     assert_eq!(text(plan).kind.text().unwrap().style.font_size, 24.0, "the first node is larger");
     assert_eq!(text(design).kind.text().unwrap().style.font_size, 16.0);
     assert_eq!(doc.world_bounds(plan).unwrap().origin(), figcraft_doc::geom::Point::new(100.0, 100.0), "the first node stays");
-    assert!(warnings.iter().any(|w| w.starts_with("mind maps take FigCraft's")), "{warnings:?}");
+    assert!(warnings.iter().any(|w| w.starts_with("mind maps take Aha Thread's")), "{warnings:?}");
     assert!(warnings.iter().any(|w| w == "connectors between mind map nodes stay connectors of their own beside the branches"), "{warnings:?}");
     assert!(!warnings.iter().any(|w| w.contains("unknown board item")), "{warnings:?}");
 }

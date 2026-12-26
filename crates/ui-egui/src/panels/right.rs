@@ -150,7 +150,7 @@ pub(crate) fn share_width(ui: &Ui) -> f32 {
 /// panel is hidden), with the share popover under it.
 pub(crate) fn share_button(app: &mut FigApp, ui: &mut Ui, at: Rect) {
     let t = Tokens::get(ui.ctx());
-    let resp = ui.interact(at, ui.scope_id().with("share"), Sense::click()).tip(tr("Share: live session, export"));
+    let resp = ui.interact(at, ui.scope_id().with("share"), Sense::click()).tip(if figcraft_engine::live::ONLINE { tr("Share: live session, export") } else { tr("Export…") });
     let fill = if resp.hovered() { t.accent_hover } else { t.accent };
     let ink = crate::theme::text_ink(t.tool_foreground, fill);
     let label = ui.painter().layout_no_wrap(tr("Share").to_string(), semibold(11.5), ink);

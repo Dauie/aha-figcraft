@@ -363,7 +363,7 @@ fn dart_comment(text: &str) -> String {
 /// per variable. Aliases are resolved to their value in that mode (a variable of another
 /// collection in that collection's default mode), so each class stands alone.
 fn dart(vars: &Variables, colls: &[&Collection]) -> String {
-    let mut out = String::from("// Variables exported from FigCraft.\n\nimport 'dart:ui';\n");
+    let mut out = String::from("// Variables exported from Aha Thread.\n\nimport 'dart:ui';\n");
     let mut classes = BTreeSet::new();
     for c in colls {
         let base = dart_ident(&c.name, true);
@@ -496,7 +496,7 @@ fn uno(doc: &Document, colls: &[&Collection], warnings: &mut Vec<String>) -> Str
     }
     warnings.extend(notes);
     let mut out = String::from(
-        "// Variables exported from FigCraft as Uno Platform theme resources. Merge them into the app's\n\
+        "// Variables exported from Aha Thread as Uno Platform theme resources. Merge them into the app's\n\
          // resources: Resources.MergedDictionaries.Add(new VariableResources());\n\
          using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Media;\nusing Windows.UI;\n\n\
          public sealed class VariableResources : ResourceDictionary\n{\n    public VariableResources()\n    {\n",

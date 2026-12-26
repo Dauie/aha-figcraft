@@ -57,11 +57,11 @@ const ISSUES: &str = "https://github.com/storytold/figcraft/issues";
 pub fn window_failed(error: &str, backend_set: bool, tried: Option<&str>) -> String {
     let hint = if let Some(apis) = tried {
         trf(
-            "FigCraft tried {apis}, then again with lower requirements on the power-saving GPU. Updating the graphics driver often helps.",
+            "Aha Thread tried {apis}, then again with lower requirements on the power-saving GPU. Updating the graphics driver often helps.",
             &[("apis", &apis)],
         )
     } else if backend_set {
-        tr("WGPU_BACKEND is set and names the graphics API to use; unsetting it lets FigCraft choose.").to_string()
+        tr("WGPU_BACKEND is set and names the graphics API to use; unsetting it lets Aha Thread choose.").to_string()
     } else if cfg!(windows) {
         // Direct3D 12 and OpenGL are both offered, but wgpu keeps the Direct3D 12 adapter it picked
         // even when its device then fails, so naming OpenGL alone can still help.
@@ -70,7 +70,7 @@ pub fn window_failed(error: &str, backend_set: bool, tried: Option<&str>) -> Str
 
 set WGPU_BACKEND=gl
 figcraft.exe",
-            tr("Updating the graphics driver often helps. To use OpenGL only, start FigCraft from a Command Prompt with:")
+            tr("Updating the graphics driver often helps. To use OpenGL only, start Aha Thread from a Command Prompt with:")
         )
     } else {
         tr("Updating the graphics driver often helps. WGPU_BACKEND (vulkan, gl, metal) names another graphics API to try.").to_string()
@@ -81,7 +81,7 @@ figcraft.exe",
 {hint}
 
 {}",
-        trf("FigCraft couldn't open its window: {error}", &[("error", &error)]),
+        trf("Aha Thread couldn't open its window: {error}", &[("error", &error)]),
         trf("Upstream FigCraft issues: {link}. Do not send private diagnostics.", &[("link", &ISSUES)])
     )
 }
@@ -200,8 +200,14 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
         "Interface design and prototyping. A free, open-source, clean-room design tool written from scratch in Rust, an independent Aha Studio fork of FigCraft.",
     ));
     ui.add_space(8.0);
-    ui.hyperlink_to("getartcraft.com/apps/figcraft", "https://getartcraft.com/apps/figcraft");
-    ui.hyperlink_to(tr("Upstream ArtCraft Discord"), "https://discord.gg/artcraft");
+    // The web edition links to the original source only: it has no part in the original's community.
+    #[cfg(target_arch = "wasm32")]
+    ui.hyperlink_to("FigCraft on GitHub", "https://github.com/storytold/figcraft");
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        ui.hyperlink_to("getartcraft.com/apps/figcraft", "https://getartcraft.com/apps/figcraft");
+        ui.hyperlink_to(tr("Upstream ArtCraft Discord"), "https://discord.gg/artcraft");
+    }
     ui.add_space(8.0);
     ui.label(
         RichText::new(tr("Dual-licensed MIT OR Apache-2.0. Upstream FigCraft by the ArtCraft team and community.")).color(t.text_secondary).font(regular(11.0)),
@@ -402,31 +408,33 @@ fn preferences(app: &mut FigApp, ui: &mut egui::Ui, t: &Tokens) {
         ui.label(tr("Your name"));
         crate::live::name_field(app, ui, egui::Id::unique("pref_user_name"), 160.0);
     });
-    ui.add_space(4.0);
-    pref_checks(app, ui, &[(tr("Follow when someone spotlights"), prefs.follow_spotlight, "pref.followSpotlight")]);
-    // Where the app registers itself as the opener of invite links (Windows).
-    if let Some(on) = app.session.invite_links_on() {
-        if crate::widgets::checkbox(ui, on, tr("Open invite links in FigCraft")) {
-            app.run("collab.registerLinks", json!({"on": !on}));
+    if figcraft_engine::live::ONLINE {
+        ui.add_space(4.0);
+        pref_checks(app, ui, &[(tr("Follow when someone spotlights"), prefs.follow_spotlight, "pref.followSpotlight")]);
+        // Where the app registers itself as the opener of invite links (Windows).
+        if let Some(on) = app.session.invite_links_on() {
+            if crate::widgets::checkbox(ui, on, tr("Open invite links in Aha Thread")) {
+                app.run("collab.registerLinks", json!({"on": !on}));
+            }
+            crate::widgets::label(ui, tr("figcraft:// links from a browser, chat or email open this app and join the session."), t.text_secondary);
         }
-        crate::widgets::label(ui, tr("figcraft:// links from a browser, chat or email open this app and join the session."), t.text_secondary);
-    }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.label(tr("Server for online sharing"));
-        // Where Share ▸ Online keeps files and join codes are asked; no key here
-        // (preferences are saved as text).
-        let name = tr("Server for online sharing");
-        if let Some(url) = crate::widgets::text_field_named(ui, egui::Id::unique("pref_publish_server"), &prefs.publish_server, 220.0, name) {
-            app.run("pref.publishServer", json!({"url": url}));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(tr("Server for online sharing"));
+            // Where Share ▸ Online keeps files and join codes are asked; no key here
+            // (preferences are saved as text).
+            let name = tr("Server for online sharing");
+            if let Some(url) = crate::widgets::text_field_named(ui, egui::Id::unique("pref_publish_server"), &prefs.publish_server, 220.0, name) {
+                app.run("pref.publishServer", json!({"url": url}));
+            }
+            let usual = prefs.publish_server == figcraft_engine::live::DEFAULT_SERVER;
+            if crate::widgets::button(ui, tr("Reset"), false, !usual).on_hover_text(tr("Back to the Aha Thread server")).clicked() {
+                app.run("pref.publishServer", json!({}));
+            }
+        });
+        if prefs.publish_server.is_empty() {
+            crate::widgets::label(ui, tr("Online sharing is off: files are shared on the local network only."), t.text_secondary);
         }
-        let usual = prefs.publish_server == figcraft_engine::live::DEFAULT_SERVER;
-        if crate::widgets::button(ui, tr("Reset"), false, !usual).on_hover_text(tr("Back to the FigCraft server")).clicked() {
-            app.run("pref.publishServer", json!({}));
-        }
-    });
-    if prefs.publish_server.is_empty() {
-        crate::widgets::label(ui, tr("Online sharing is off: files are shared on the local network only."), t.text_secondary);
     }
 
     if desktop {

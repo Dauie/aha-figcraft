@@ -136,7 +136,7 @@ impl ProjectsNotSaved {
     pub fn why(&self) -> String {
         match self {
             ProjectsNotSaved::Failed(why) => why.clone(),
-            ProjectsNotSaved::Changed => tr("another FigCraft window changed them after this one read them").to_string(),
+            ProjectsNotSaved::Changed => tr("another Aha Thread window changed them after this one read them").to_string(),
         }
     }
 }
@@ -1174,7 +1174,7 @@ fn changed_question(app: &mut FigApp, ctx: &egui::Context) {
     crate::dialogs::window(tr("Folders changed in another window"), ctx).id(Id::unique("home_projects_changed")).show(ctx, |ui| {
         ui.set_width(400.0);
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-        widgets::label(ui, tr("Another FigCraft window saved your folders and favorites after this window read them."), t.text);
+        widgets::label(ui, tr("Another Aha Thread window saved your folders and favorites after this window read them."), t.text);
         widgets::label(
             ui,
             tr("Keep this window's, replacing the other window's changes, or use the other window's, giving up this window's."),
