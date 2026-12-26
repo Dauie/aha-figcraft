@@ -49,14 +49,12 @@ fn image_file(data: &web_sys::DataTransfer) -> Option<web_sys::File> {
     (0..files.length()).filter_map(|i| files.get(i)).find(|f| f.type_().starts_with("image/"))
 }
 
-/// For the frame about to draw. The keys of a paste arrive with its event: Cmd/Ctrl+V's press would
-/// paste our own copied layers, so it gives way to the image, as it does to text; Shift or Alt mean
-/// a command of its own, that doesn't read the clipboard.
-pub fn begin_frame(fig: &mut FigApp, raw_input: &mut RawInput, ctx: &egui::Context) {
-    let (file, read) = PASTED.with_borrow_mut(|p| {
-        p.png = None;
-        (p.file.take(), p.read.take())
-    });
+/// For the input that just arrived, before any of its keys are held back for a later frame. The keys
+/// of a paste arrive with its event: Cmd/Ctrl+V's press would paste our own copied layers, so it
+/// gives way to the image, as it does to text; Shift or Alt mean a command of its own, that doesn't
+/// read the clipboard.
+pub fn arrived(raw_input: &mut RawInput, ctx: &egui::Context) {
+    let file = PASTED.with_borrow_mut(|p| p.file.take());
     let command = |e: &Event| matches!(e, Event::Key { key: Key::V, pressed: true, modifiers, .. } if modifiers.shift || modifiers.alt);
     if let Some(file) = file.filter(|_| !raw_input.events.iter().any(command)) {
         raw_input.events.retain(|e| !matches!(e, Event::Key { key: Key::V, pressed: true, .. }));
@@ -67,6 +65,14 @@ pub fn begin_frame(fig: &mut FigApp, raw_input: &mut RawInput, ctx: &egui::Conte
             ctx.request_repaint();
         });
     }
+}
+
+/// For the frame about to draw: an image that has been read is pasted in it.
+pub fn begin_frame(fig: &mut FigApp, raw_input: &mut RawInput) {
+    let read = PASTED.with_borrow_mut(|p| {
+        p.png = None;
+        p.read.take()
+    });
     match read {
         Some(Ok(png)) => {
             PASTED.with_borrow_mut(|p| p.png = Some(png));

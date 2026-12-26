@@ -1247,3 +1247,33 @@ fn copy_for_ai_skips_resolved_threads_in_the_panel_list() {
     assert!(!text.contains("Old resolved"), "{text}");
     assert!(text.contains("comment.reply") && text.contains("comment.resolve"), "{text}");
 }
+
+/// A thread whose reply field has the keyboard, with Sam Lee to mention.
+fn replying() -> (Ui, u64) {
+    let mut s = Session::new();
+    let c = add(&mut s, 100.0, 100.0, "Who can check?", "Sam Lee");
+    s.execute("comment.reply", &json!({"id": c, "text": "Me", "author": "Ada"})).unwrap();
+    let mut u = Ui::new(s);
+    u.run("view.set", json!({"zoom": 1, "cx": 100, "cy": 100}));
+    u.run("comment.open", json!({"id": c, "view": "keep"}));
+    u.frames(2, Vec::new);
+    (u, c)
+}
+
+#[test]
+fn what_is_typed_after_enter_in_one_slow_frame_is_not_posted_with_the_reply() {
+    let (mut u, c) = replying();
+    let key = |key, pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    u.burst(vec![Event::Text("One".into()), key(Key::Enter, true), key(Key::Enter, false), Event::Text("two".into())]);
+    assert_eq!(u.app.session.doc().unwrap().comment(c).unwrap().replies.last().unwrap().text, "One");
+    assert_eq!(u.app.ui.comments.reply, "two", "it is the next reply");
+}
+
+#[test]
+fn a_name_typed_and_chosen_in_one_slow_frame_is_inserted() {
+    let (mut u, c) = replying();
+    let key = |key, pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    u.burst(vec![Event::Text("Thanks @sa".into()), key(Key::Enter, true), key(Key::Enter, false), Event::Text("!".into())]);
+    assert_eq!(u.app.ui.comments.reply, "Thanks @Sam Lee !");
+    assert_eq!(u.app.session.doc().unwrap().comment(c).unwrap().replies.len(), 1, "nothing is posted yet");
+}

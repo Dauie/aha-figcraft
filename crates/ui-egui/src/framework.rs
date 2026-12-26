@@ -151,6 +151,15 @@ fn intern_claims(claims: Vec<Chord>) -> &'static [Chord] {
 }
 
 impl FigApp {
+    /// Leaves in `raw` the keys that belong in one frame ([`crate::keystrokes`]). The shells call it first in
+    /// `App::raw_input_hook`, before events of the control channel are added.
+    pub fn hand_over_keys(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Text on the canvas is typed without an egui field.
+        let on_canvas = self.session.ds().is_some_and(|d| d.text_edit.is_some());
+        let place = if on_canvas { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
+        self.keystrokes.hand_over(ctx, raw, place);
+    }
+
     /// The framework's part of `App::raw_input_hook`, once per frame before the first pass: takes what the runtime
     /// gathered since the last frame and gives the coming passes the root values (theme mode, interface scale and
     /// direction).

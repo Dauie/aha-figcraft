@@ -215,3 +215,20 @@ fn a_key_typed_in_the_frame_a_rename_starts_replaces_the_name() {
     press(&mut u, Key::Enter, Modifiers::NONE);
     assert_eq!(u.app.session.doc().unwrap().name, "Brand kit", "File ▸ Rename");
 }
+
+#[test]
+fn names_typed_around_tab_in_one_slow_frame_go_to_their_own_rows() {
+    let (mut u, _, frame, _, c) = setup();
+    double_click(&mut u, c);
+    let key = |key, pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    u.burst(vec![
+        Event::Text("Top".into()),
+        key(Key::Tab, true),
+        key(Key::Tab, false),
+        Event::Text("Box".into()),
+        key(Key::Enter, true),
+        key(Key::Enter, false),
+    ]);
+    assert_eq!((name(&u, c).as_str(), name(&u, frame).as_str()), ("Top", "Box"));
+    assert_eq!(renaming(&u), None, "Enter ended the rename");
+}

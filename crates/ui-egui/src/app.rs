@@ -52,6 +52,7 @@ impl FigApp {
             chat: crate::chat::Chat::default(),
             control_waits: Default::default(),
             timer_music: Default::default(),
+            keystrokes: Default::default(),
             control_input: Vec::new(),
             frame_stats: frame_stats::FrameStats::default(),
             windows: windows::Windows::default(),

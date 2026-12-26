@@ -35,6 +35,7 @@ pub(crate) mod generate_vector;
 pub mod home;
 pub mod i18n;
 pub mod icons;
+pub mod keystrokes;
 pub mod live;
 pub mod menus;
 pub mod motion;
@@ -1233,6 +1234,8 @@ pub struct FigApp {
     control_waits: std::collections::BTreeMap<u64, (u64, f64)>,
     /// The music that plays while a board's timer runs (one loop for the whole app).
     pub(crate) timer_music: timer_music::TimerMusicUi,
+    /// Hands the keys of a slow frame over in steps ([`keystrokes`]).
+    pub(crate) keystrokes: keystrokes::Keystrokes,
     /// Input events from the control channel (`ui.input`) for the next frame's raw input.
     pub control_input: Vec<egui::Event>,
     /// Frames drawn and what asked for them (`ui.inspect`).

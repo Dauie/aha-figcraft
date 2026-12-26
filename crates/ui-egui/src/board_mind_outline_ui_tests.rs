@@ -159,3 +159,16 @@ fn the_layout_menu_opens_the_outline_beside_the_canvas() {
     u.frame(vec![]);
     assert!(u.ctx.read_response(field_id(kids[0]).with("click")).is_some(), "the outline shows");
 }
+
+#[test]
+fn a_topic_typed_after_enter_in_one_slow_frame_is_kept() {
+    let (mut u, root, kids) = open();
+    let at = field(&u, kids[1]);
+    click(&mut u, at);
+    let key = |key, pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    u.burst(vec![Event::Text("Plan".into()), key(Key::Enter, true), key(Key::Enter, false), Event::Text("Next".into())]);
+    press(&mut u, Key::Enter, Modifiers::NONE);
+    u.frame(vec![]);
+    assert_eq!(text(&u, kids[1]), "Plan");
+    assert_eq!(text(&u, order(&u, root)[3].0), "Next");
+}
