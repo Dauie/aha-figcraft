@@ -370,7 +370,7 @@ fn many_independent_maps_each_become_native() {
     let (doc, warnings) = jam(layers);
     assert_eq!(doc.nodes().filter(|n| matches!(n.board, Some(BoardItem::MindNode { .. }))).count(), 2 * MAPS as usize);
     assert_eq!(branches(&doc).len(), MAPS as usize);
-    assert!(warnings.iter().any(|w| w == &format!("mind maps take FigCraft's node text sizes and branch lines (×{MAPS})")), "{warnings:?}");
+    assert!(warnings.iter().any(|w| w == &format!("mind maps take Aha Thread's node text sizes and branch lines (×{MAPS})")), "{warnings:?}");
 }
 
 /// A `.fig` design file with the same records is not a board: its texts stay texts.

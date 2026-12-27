@@ -155,7 +155,7 @@ impl FigApp {
     /// `App::raw_input_hook`, before events of the control channel are added.
     pub fn hand_over_keys(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Text on the canvas is typed without an egui field.
-        let on_canvas = self.session.ds().is_some_and(|d| d.text_edit.is_some());
+        let on_canvas = self.session.ds().is_ok_and(|d| d.text_edit.is_some());
         let place = if on_canvas { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
         self.keystrokes.hand_over(ctx, raw, place);
     }
