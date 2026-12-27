@@ -187,6 +187,7 @@ pub fn guard(app: &mut FigApp, ctx: &Context, f: impl FnOnce(&mut FigApp)) {
                 let _ = ack.tx.send(crate::ControlReply { id: ack.reply.id, result: Err(format!("the frame applying the input failed: {msg}")) });
             }
             app.applied_input = None;
+            app.applied_replay = None;
             app.control_synthetic = false;
         }
         ctx.request_repaint();
@@ -225,6 +226,7 @@ pub fn take_input(app: &mut FigApp, viewport_id: ViewportId) -> Vec<egui::Event>
         let acks = app.take_input_acks(viewport_id);
         app.applied_acks.extend(acks);
         app.applied_input = Some(events.clone());
+        app.applied_replay = None;
         app.applied_frame = Some(viewport_id);
         app.applied_roots = roots;
     }

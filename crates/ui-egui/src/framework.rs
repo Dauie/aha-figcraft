@@ -155,21 +155,19 @@ impl FigApp {
     pub fn hand_over_keys(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Hidden ticks return the pending control batch as well as the host input. It was
         // appended after hand_over and must reach the UI intact, with its original provenance.
-        let replay: Vec<_> = if raw.viewport_id == egui::ViewportId::ROOT
-            && self.applied_frame == Some(raw.viewport_id)
-            && let Some(batch) = &self.applied_input
-            && !batch.is_empty()
-            && let Some(start) = raw.events.windows(batch.len()).rposition(|events| events == batch.as_slice())
-        {
-            raw.events.drain(start..start + batch.len()).collect()
-        } else {
-            Vec::new()
-        };
+        let pass = ctx.cumulative_pass_nr_for(raw.viewport_id);
+        let replay = self
+            .applied_replay
+            .take_if(|old| old.viewport == raw.viewport_id)
+            .filter(|old| self.applied_frame == Some(raw.viewport_id) && old.pass == pass && raw.events.starts_with(&old.prefix))
+            .map(|old| raw.events.drain(old.start..old.prefix.len()).collect::<Vec<_>>());
         // Text on the canvas is typed without an egui field.
         let on_canvas = self.session.ds().is_ok_and(|d| d.text_edit.is_some());
         let place = if on_canvas { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
         self.keystrokes.hand_over(ctx, raw, place);
-        raw.events.extend(replay);
+        if let Some(events) = replay {
+            self.append_control_batch(ctx, raw, events);
+        }
     }
 
     /// The desktop and browser shells' common raw-input step: pace host keys before adding
@@ -177,7 +175,24 @@ impl FigApp {
     pub fn prepare_raw_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         self.hand_over_keys(ctx, raw);
         self.before_input(ctx);
-        raw.events.extend(crate::windows::take_input(self, raw.viewport_id));
+        let batch = crate::windows::take_input(self, raw.viewport_id);
+        self.append_control_batch(ctx, raw, batch);
+    }
+
+    fn append_control_batch(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, batch: Vec<egui::Event>) {
+        if batch.is_empty() {
+            return;
+        }
+        let start = raw.events.len();
+        raw.events.extend(batch);
+        if raw.viewport_id == egui::ViewportId::ROOT {
+            self.applied_replay = Some(crate::InjectedReplay {
+                viewport: raw.viewport_id,
+                pass: ctx.cumulative_pass_nr_for(raw.viewport_id),
+                start,
+                prefix: raw.events.clone(),
+            });
+        }
     }
 
     /// The framework's part of `App::raw_input_hook`, once per frame before the first pass: takes what the runtime

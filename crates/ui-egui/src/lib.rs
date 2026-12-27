@@ -1289,6 +1289,8 @@ pub struct FigApp {
     pub(crate) applied_acks: Vec<PendingAck>,
     /// The batch taken into this frame's raw input, kept so a discarded pass gives it back.
     pub(crate) applied_input: Option<Vec<egui::Event>>,
+    /// Exact span and enclosing prefix of the root batch still in the host's raw input.
+    applied_replay: Option<InjectedReplay>,
     /// `handle("ui.input")` queued raw events whose acknowledgement waits for the applied pass
     /// (controller-only input is applied at once and needs no fence).
     pub(crate) control_input_queued: bool,
@@ -1324,6 +1326,14 @@ pub struct FigApp {
     /// Test-only count of the one IME observation each viewport pass makes.
     #[cfg(test)]
     pub(crate) ime_observations: u32,
+}
+
+/// The root viewport's pending control batch is `prefix[start..]`, not a later equal slice.
+struct InjectedReplay {
+    viewport: egui::ViewportId,
+    pass: u64,
+    start: usize,
+    prefix: Vec<egui::Event>,
 }
 
 /// What to do with the result of a command run in the background.

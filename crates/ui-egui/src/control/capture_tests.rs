@@ -608,6 +608,60 @@ fn a_hidden_tick_keeps_control_input_in_the_host_frame() {
     assert!(!u.app.control_synthetic);
 }
 
+#[test]
+fn a_new_identical_event_is_not_mistaken_for_the_old_one() {
+    use egui::{Event, pos2};
+    for (request, a, b) in [
+        (json!({"move": [10.0, 10.0]}), Event::PointerMoved(pos2(10.0, 10.0)), Event::PointerMoved(pos2(20.0, 20.0))),
+        (json!({"text": "a"}), Event::Text("a".into()), Event::Text("b".into())),
+    ] {
+        for retained in [true, false] {
+            let mut u = Ui::new(Session::empty());
+            let (tx, rx) = std::sync::mpsc::channel();
+            u.app.control_queue.push(ControlRequest {
+                roots: None,
+                id: json!(25),
+                method: "ui.input".into(),
+                params: json!({"events": [request.clone()]}),
+                reply: tx,
+                state: Default::default(),
+            });
+            u.frame(vec![]);
+            assert!(rx.try_recv().is_err(), "the batch is queued, not presented");
+            let leading = Event::PointerMoved(pos2(30.0, 30.0));
+            let mut raw = egui::RawInput { events: vec![leading.clone()], ..Default::default() };
+            let viewport = raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+            viewport.minimized = Some(true);
+            viewport.occluded = Some(true);
+            u.app.prepare_raw_input(&u.ctx, &mut raw);
+            assert_eq!(raw.events, [leading.clone(), a.clone()]);
+            let _ = u.ctx.run_logic(&raw, |_| {});
+            if !retained {
+                // No retained prefix, though fresh A will be at the old synthetic offset.
+                raw.events.clear();
+            }
+            raw.events.extend([b.clone(), a.clone()]);
+            u.app.prepare_raw_input(&u.ctx, &mut raw);
+            let first = if retained { vec![leading, a.clone()] } else { vec![] };
+            assert_eq!(raw.events, first);
+            assert!(rx.try_recv().is_err(), "the hidden tick did not acknowledge delivery");
+            let mut delivered = Vec::new();
+            let viewport = raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+            viewport.minimized = Some(false);
+            viewport.occluded = Some(false);
+            for _ in 0..4 {
+                u.app.prepare_raw_input(&u.ctx, &mut raw);
+                delivered.extend(raw.events.iter().cloned());
+                u.ctx.run_ui(std::mem::take(&mut raw), |ui| u.app.ui(ui)).textures_delta.clear();
+            }
+            assert_eq!(delivered, [first, vec![b.clone(), a.clone()]].concat(), "fresh B,A must stay in order");
+            if let Event::PointerMoved(pos) = a {
+                assert_eq!(u.ctx.input(|i| i.pointer.latest_pos()), Some(pos), "the final pointer must be the fresh A");
+            }
+        }
+    }
+}
+
 /// Asserts a document switch that reaches the frame applying a batch waits for the next frame:
 /// the batch's Delete edits the file it was sent for, never the one switched to (#1503).
 #[test]

@@ -75,6 +75,7 @@ impl FigApp {
             input_acks: Vec::new(),
             applied_acks: Vec::new(),
             applied_input: None,
+            applied_replay: None,
             control_input_queued: false,
             control_input_roots: None,
             applied_roots: None,

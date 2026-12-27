@@ -169,6 +169,7 @@ impl FigApp {
             self.synthetic_tails.push((here, 2));
         }
         self.applied_input = None;
+        self.applied_replay = None;
         if ctx.will_discard() {
             // Keep `applied_frame`/`applied_acks`: the rerun pass must present (and acknowledge)
             // the same frame without replaying the input.
