@@ -368,14 +368,7 @@ impl eframe::App for WebShell {
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::pasted::arrived(raw_input, ctx);
-        self.fig.hand_over_keys(ctx, raw_input);
-        // Pointer and key events sent over the control channel (`ui.input`), for the frame about
-        // to draw: the batch is applied by this frame and acknowledged once it is presented, as on
-        // the desktop (`apps/figcraft/src/main.rs`). Without this hook the batch sat in its queue
-        // and its promise never settled.
-        self.fig.before_input(ctx);
-        let events = figcraft_ui_egui::windows::take_input(&mut self.fig, raw_input.viewport_id);
-        raw_input.events.extend(events);
+        self.fig.prepare_raw_input(ctx, raw_input);
         crate::pasted::begin_frame(&mut self.fig, raw_input);
         // A pen's pressure from the page's pointer events, which egui's events don't carry (crate::pen).
         self.fig.canvas.set_pen_pressure(crate::pen::take());

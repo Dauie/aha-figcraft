@@ -584,6 +584,30 @@ fn injected_input_is_acknowledged_only_after_the_pass_that_applies_it() {
     assert!(!u.app.control_synthetic, "the fence ends with the frame");
 }
 
+/// Desktop eframe and the browser runner give the same pending input back after a hidden tick.
+#[test]
+fn a_hidden_tick_keeps_control_input_in_the_host_frame() {
+    let mut u = Ui::new(Session::empty());
+    let rx = push_input(&mut u, 23);
+    u.frame(vec![]);
+    let mut raw = egui::RawInput::default();
+    let viewport = raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+    viewport.minimized = Some(true);
+    viewport.occluded = Some(true);
+    let ctx = u.ctx.clone();
+    u.app.prepare_raw_input(&ctx, &mut raw);
+    let batch = vec![egui::Event::PointerMoved(egui::pos2(10.0, 10.0))];
+    assert_eq!(raw.events, batch, "one control batch is offered to the host");
+    let _ = ctx.run_logic(&raw, |_| {});
+    u.app.prepare_raw_input(&ctx, &mut raw);
+    assert_eq!(raw.events, batch, "replaying the pending raw input keeps the batch in place");
+    assert!(u.app.control_synthetic, "the pending batch keeps its provenance");
+    assert!(rx.try_recv().is_err(), "a hidden tick does not acknowledge it");
+    u.frame(raw.events);
+    assert!(rx.try_recv().expect("one reply after presentation").result.is_ok());
+    assert!(!u.app.control_synthetic);
+}
+
 /// Asserts a document switch that reaches the frame applying a batch waits for the next frame:
 /// the batch's Delete edits the file it was sent for, never the one switched to (#1503).
 #[test]

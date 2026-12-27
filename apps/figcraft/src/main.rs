@@ -205,7 +205,6 @@ impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // First, so the pen's input is in the frame before anything reads or adds to it.
         self.tablet.raw_input_hook(ctx, raw_input);
-        with_app(|fig| fig.hand_over_keys(ctx, raw_input));
         // winit gives an undecorated window its caption back when it changes the window's flags
         // (maximize, restore, ...): take it off again before the frame is laid out (#1343).
         self.window_frame.run();
@@ -218,14 +217,7 @@ impl eframe::App for App {
             // `logic`, after `set_gate`.
             menu.poll(ctx);
         }
-        // Pointer and key events sent over the control channel (`ui.input`), for the window
-        // about to draw.
-        if let Some(events) = with_app(|fig| {
-            fig.before_input(ctx);
-            figcraft_ui_egui::windows::take_input(fig, raw_input.viewport_id)
-        }) {
-            raw_input.events.extend(events);
-        }
+        with_app(|fig| fig.prepare_raw_input(ctx, raw_input));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
