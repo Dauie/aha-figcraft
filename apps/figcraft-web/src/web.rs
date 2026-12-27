@@ -321,6 +321,14 @@ struct WebShell {
     workspace: Option<crate::workspace::Workspace>,
 }
 
+impl WebShell {
+    fn update_leave_warning(&self) {
+        if self.host.is_none() {
+            craft_quit::web::hold_leave(self.fig.session.docs.iter().any(|d| d.is_dirty()));
+        }
+    }
+}
+
 impl eframe::App for WebShell {
     // eframe runs `logic` for visible tabs and, with only `run_logic`, for hidden ones: keep
     // autosave/live/control deadlines moving without a paint. `FigApp::ui` does not repeat it.
@@ -353,11 +361,9 @@ impl eframe::App for WebShell {
         // The host hears when unsaved changes appear or go away (crate::host).
         if let Some(bridge) = &self.host {
             bridge.set_dirty(self.fig.session.docs.iter().any(|d| d.is_dirty()));
-        } else {
-            // Closing or reloading the tab asks first while a file is unsaved.
-            craft_quit::web::hold_leave(self.fig.session.docs.iter().any(|d| d.is_dirty()));
         }
         self.fig.close_path(ctx);
+        self.update_leave_warning();
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
@@ -394,6 +400,8 @@ impl eframe::App for WebShell {
         if crate::local_fonts::take_loaded() {
             self.fig.run("text.refit", serde_json::json!({}));
         }
+        // Visible edits (and font refits) happen after logic.
+        self.update_leave_warning();
     }
 }
 
