@@ -183,10 +183,37 @@ impl FigApp {
         }
     }
 
+    pub(crate) fn browser_write_pending(&self) -> bool {
+        self.session.docs.iter().any(|doc| self.services.browser_save_pending(doc.uid))
+    }
+
+    pub(super) fn hold_new_or_open_for_browser_save(&mut self) -> bool {
+        if self.browser_write_pending() {
+            self.toast(i18n::tr(windows::BROWSER_SAVE_PENDING));
+            return true;
+        }
+        false
+    }
+
     pub fn open_dialog(&mut self) {
+        if self.hold_new_or_open_for_browser_save() {
+            return;
+        }
         // Opening needs no file in front: it goes ahead even if that file closed meanwhile.
         self.pick_file(i18n::tr("Open"), &super::open_extensions(), false, |app, file| {
-            if app.run_user("file.open", file).is_some() {
+            if app.browser_write_pending() {
+                // The picker was already open when Save began. Keep its answer in the same
+                // queue as dropped files instead of asking for the file a second time.
+                let label = file["name"].as_str().unwrap_or_default().to_owned();
+                app.ui.pending_opens.push(crate::pending_open::PendingOpen {
+                    label,
+                    params: file,
+                    command: "file.open",
+                    target: None,
+                    read: None,
+                    opened: None,
+                });
+            } else if app.run_user("file.open", file).is_some() {
                 app.ui.home = false;
             }
         });

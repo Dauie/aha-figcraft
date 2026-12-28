@@ -21,6 +21,11 @@ pub(crate) const TOGGLE_NOTES: &[(&str, &str, &str)] = &[
     ("pref.followSpotlight", tr_noop("Following spotlights on"), tr_noop("Following spotlights off: your view stays when someone spotlights")),
 ];
 
+fn opens_document(id: &str, params: &Value) -> bool {
+    matches!(id, "file.open" | "file.reopenClosed")
+        || (id == "file.openRecent" && (params.get("path").is_some() || params.get("index").is_some()))
+}
+
 impl FigApp {
     /// Dismiss the composer after a successful switch away from the Comment tool.
     pub(crate) fn clear_comment_draft_after_tool_set(&mut self, id: &str, succeeded: bool) {
@@ -31,6 +36,11 @@ impl FigApp {
 
     /// Run a command, surfacing errors as a toast. Returns the result.
     pub fn run(&mut self, id: &str, params: Value) -> Option<Value> {
+        if (matches!(id, "file.new" | "file.newBoard" | "file.newFromTemplate") || opens_document(id, &params))
+            && self.hold_new_or_open_for_browser_save()
+        {
+            return None;
+        }
         if id == "file.close" {
             let index = params.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok());
             if self.session.docs.get(index.unwrap_or(self.session.active)).is_some_and(|d| self.services.browser_save_pending(d.uid)) {
@@ -114,6 +124,9 @@ impl FigApp {
     /// [`run`](Self::run) for something the user did (a dialog, a drop, a paste, a recent file):
     /// a file it imports shows its import report. Programmatic calls use `run` and never open one.
     pub fn run_user(&mut self, id: &str, params: Value) -> Option<Value> {
+        if opens_document(id, &params) && self.hold_new_or_open_for_browser_save() {
+            return None;
+        }
         match self.run_command(id, &params) {
             Ok(result) => {
                 self.user_ran(id, params, &result);

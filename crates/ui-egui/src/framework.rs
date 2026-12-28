@@ -161,9 +161,10 @@ impl FigApp {
             .take_if(|old| old.viewport == raw.viewport_id)
             .filter(|old| self.applied_frame == Some(raw.viewport_id) && old.pass == pass && raw.events.starts_with(&old.prefix))
             .map(|old| raw.events.drain(old.start..old.prefix.len()).collect::<Vec<_>>());
-        // Text on the canvas is typed without an egui field.
-        let on_canvas = self.session.ds().is_ok_and(|d| d.text_edit.is_some());
-        let place = if on_canvas { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
+        // The canvas has its own text editor. An open edit does not own the keyboard while a
+        // panel control has egui focus; use the same ownership check as the shortcut handler.
+        let canvas_typing = !self.ui.home && !crate::a11y::field_focused(ctx) && self.session.ds().is_ok_and(|d| d.text_edit.is_some());
+        let place = if canvas_typing { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
         self.keystrokes.hand_over(ctx, raw, place);
         if let Some(events) = replay {
             self.append_control_batch(ctx, raw, events);
