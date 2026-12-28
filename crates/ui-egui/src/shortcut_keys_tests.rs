@@ -119,6 +119,59 @@ fn cmd_brackets_indent_lists_while_editing() {
 }
 
 #[test]
+fn canvas_text_keeps_the_first_letters_after_a_held_click() {
+    use egui::{PointerButton, RawInput};
+    use figcraft_engine::ToolId;
+
+    let frame = |u: &mut Ui, events| {
+        let mut raw = RawInput { events, ..Default::default() };
+        u.app.hand_over_keys(&u.ctx, &mut raw);
+        // The harness advances the clock at 60 Hz and runs app logic and the painted UI.
+        u.frame_raw(raw);
+    };
+    let key = |key, pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: Modifiers::NONE };
+    let letters = |text: &str, k| [Event::Text(text.into()), key(k, true), key(k, false)];
+    for burst in [false, true] {
+        let mut u = Ui::new(Session::new());
+        frame(&mut u, letters("t", Key::T).into());
+        assert_eq!(u.app.session.tool.tool, ToolId::Text, "T still selects the tool outside text");
+        let at = u.app.canvas.rect.center();
+        let click = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        frame(&mut u, vec![Event::PointerMoved(at)]);
+        frame(&mut u, vec![click(true)]);
+        for _ in 0..6 {
+            frame(&mut u, vec![]);
+        }
+        frame(&mut u, vec![click(false)]);
+        let id = u.app.session.ds().unwrap().text_edit.as_ref().expect("the click opened canvas text").id;
+        let input = [letters("v", Key::V), letters("p", Key::P), letters("t", Key::T)];
+        if burst {
+            frame(&mut u, input.into_iter().flatten().collect());
+        } else {
+            for _ in 0..3 {
+                frame(&mut u, vec![]);
+            }
+            for events in input {
+                frame(&mut u, events.into());
+                frame(&mut u, vec![]);
+            }
+        }
+        for _ in 0..4 {
+            frame(&mut u, vec![]);
+        }
+        frame(&mut u, vec![key(Key::Escape, true), key(Key::Escape, false)]);
+        assert!(u.app.session.ds().unwrap().text_edit.is_none(), "Escape finished canvas text");
+        let committed = &u.app.session.doc().unwrap().node(id).unwrap().kind.text().unwrap().characters;
+        assert_eq!(committed, "vpt", "the tool letters reached the text layer (burst: {burst})");
+        frame(&mut u, letters("p", Key::P).into());
+        for _ in 0..3 {
+            frame(&mut u, vec![]);
+        }
+        assert_eq!(u.app.session.tool.tool, ToolId::Pen, "P still selects Pen once text closes");
+    }
+}
+
+#[test]
 fn symbols_typed_with_shift_on_other_layouts_count_without_it() {
     let mut s = Session::new();
     let f = id(s.execute("node.create", &json!({"type": "frame", "x": 0, "y": 0, "width": 100, "height": 100})).unwrap());
