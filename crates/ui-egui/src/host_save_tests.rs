@@ -153,31 +153,27 @@ fn cancelling_a_browser_download_leaves_the_document_unsaved() {
 }
 
 #[test]
-fn a_pending_browser_write_blocks_tab_close_even_after_undo_to_clean() {
-    use figcraft_engine::cmd::file::FileSnapshot;
-    struct Pending(std::rc::Rc<std::cell::Cell<Option<u64>>>);
-    impl Services for Pending {
-        fn browser_save_pending(&self, doc: u64) -> bool { self.0.get() == Some(doc) }
-    }
-    let pending = std::rc::Rc::new(std::cell::Cell::new(None));
-    let mut app = FigApp::new(Session::empty(), Box::new(Pending(pending.clone())));
+fn a_pending_browser_write_blocks_tab_close_even_for_a_clean_document() {
+    let browser = BrowserPicker::default();
+    let writes = browser.writes.clone();
+    let mut app = FigApp::new(Session::empty(), Box::new(browser));
     app.run("file.new", json!({"name": "Layout"})).unwrap();
     app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
     app.run("file.markSaved", json!({})).unwrap();
-    app.run("shape.rectangle", json!({"x": 20, "y": 0, "width": 10, "height": 10})).unwrap();
-    let doc = app.session.ds().unwrap();
-    let snapshot = FileSnapshot::of(doc);
-    pending.set(Some(doc.uid));
-    app.run("edit.undo", json!({})).unwrap();
-    assert!(!app.session.ds().unwrap().is_dirty(), "Undo returned to the old file");
+    app.save_as_dialog();
+    assert_eq!(writes.borrow().len(), 1);
+    assert!(!app.session.ds().unwrap().is_dirty(), "Save As began from an already-saved file");
     crate::windows::ask_close_tab(&mut app, 0);
     assert!(app.ui.close_tab.is_none());
+    assert_eq!(app.session.docs.len(), 1);
     assert_eq!(toast(&app), "A save is already in progress");
     crate::menus::invoke(&mut app, "file.close");
     assert_eq!(app.session.docs.len(), 1);
-    pending.set(None);
-    assert!(app.document_stored("Layout.figcraft", snapshot));
-    assert!(app.session.ds().unwrap().is_dirty(), "the open tab keeps the older revision");
+    app.run("shape.rectangle", json!({"x": 20, "y": 0, "width": 10, "height": 10})).unwrap();
+    let (name, snapshot, save_as) = writes.borrow_mut().pop().unwrap();
+    assert!(save_as);
+    assert!(app.document_stored(&name, snapshot));
+    assert!(app.session.ds().unwrap().is_dirty(), "the later rectangle wasn't written");
 }
 
 #[derive(Default)]
