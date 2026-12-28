@@ -68,6 +68,10 @@ mod host_saves;
 mod hostmode;
 #[cfg(any(target_arch = "wasm32", test))]
 mod kept;
+#[cfg(any(target_arch = "wasm32", test))]
+mod browser_write_queue;
+#[cfg(target_arch = "wasm32")]
+mod standalone_saves;
 #[cfg(target_arch = "wasm32")]
 mod local_fonts;
 #[cfg(target_arch = "wasm32")]

@@ -177,7 +177,9 @@ impl Bridge {
                 FromHost::Saved(id) => {
                     let confirmed = self.saves.borrow_mut().saved(&id);
                     match confirmed {
-                        Some(save) => fig.document_stored(&save.name, save.file),
+                        Some(save) => {
+                            fig.document_stored(&save.name, save.file);
+                        }
                         None => log::info!("host confirmed save {id:?}, which isn't the one waiting; ignored"),
                     }
                 }

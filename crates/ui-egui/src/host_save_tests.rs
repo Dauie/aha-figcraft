@@ -34,6 +34,10 @@ impl Services for Host {
         self.got.lock().unwrap().push(name.to_string());
         true
     }
+    fn deliver_document(&mut self, name: &str, bytes: &[u8], _: figcraft_engine::cmd::file::FileSnapshot, _: bool) -> crate::Delivery {
+        // Legacy hosts explicitly treat receipt as final; this isn't a browser download.
+        if self.download(name, bytes) { crate::Delivery::Saved } else { crate::Delivery::Refused }
+    }
     fn host_file(&self, doc: u64) -> Option<String> {
         self.file.filter(|_| self.owner.get() == Some(doc)).map(str::to_string)
     }
@@ -69,6 +73,83 @@ fn without_a_host_file_or_for_a_copy_format_save_is_a_save_as() {
         app.save();
         assert_eq!(got.lock().unwrap().as_slice(), ["Original.figcraft"], "{file:?}");
     }
+}
+
+#[test]
+fn cancelling_a_browser_download_leaves_the_document_unsaved() {
+    use crate::windows::{CloseAnswer, TabClose, answer_close_tab, ask_close_tab, confirm_close_tab};
+
+    struct DownloadOnly(Saved);
+    impl Services for DownloadOnly {
+        fn downloads(&self) -> bool {
+            true
+        }
+        fn download(&mut self, name: &str, _: &[u8]) -> bool {
+            self.0.lock().unwrap().push(name.to_owned());
+            true // The handoff succeeded, but the user cancels and no file exists.
+        }
+    }
+    let got = Saved::default();
+    let mut app = FigApp::new(Session::empty(), Box::new(DownloadOnly(got.clone())));
+    app.session.execute("file.new", &json!({"name": "Original"})).unwrap();
+    app.session.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
+    app.save();
+    assert_eq!(got.lock().unwrap().as_slice(), ["Original.figcraft"]);
+    assert!(app.session.ds().unwrap().is_dirty(), "handoff must leave the close warning armed");
+    assert!(!toast(&app).starts_with("Saved"));
+
+    #[derive(Default)]
+    struct Picker {
+        pending: Documents,
+        kept: std::rc::Rc<std::cell::RefCell<Option<String>>>,
+    }
+    impl Services for Picker {
+        fn downloads(&self) -> bool { true }
+        fn standalone_browser_saves(&self) -> bool { true }
+        fn browser_file(&self, _: u64) -> Option<String> { self.kept.borrow().clone() }
+        fn browser_save_pending(&self, doc: u64) -> bool {
+            self.pending.borrow().iter().any(|(_, file, _)| file.uid() == doc)
+        }
+        fn deliver_document(&mut self, name: &str, _: &[u8], file: figcraft_engine::cmd::file::FileSnapshot, save_as: bool) -> crate::Delivery {
+            self.pending.borrow_mut().push((name.into(), file, save_as));
+            crate::Delivery::Pending
+        }
+    }
+    let picker = Picker::default();
+    let (pending, kept) = (picker.pending.clone(), picker.kept.clone());
+    app.services = Box::new(picker);
+    let ctx = egui::Context::default();
+    let close_by_saving = |app: &mut FigApp| {
+        ask_close_tab(app, 0);
+        answer_close_tab(app, &ctx, CloseAnswer::Save);
+        confirm_close_tab(app, &ctx);
+    };
+    let uid = app.session.ds().unwrap().uid;
+    close_by_saving(&mut app);
+    assert_eq!(app.ui.close_tab, Some(TabClose::AfterSaveAs(uid)));
+    confirm_close_tab(&mut app, &ctx);
+    assert_eq!(app.session.docs.len(), 1, "do not close while the browser is choosing or writing");
+    let (_, _, save_as) = pending.borrow_mut().pop().unwrap();
+    assert!(save_as);
+    app.browser_save_unconfirmed(uid);
+    confirm_close_tab(&mut app, &ctx);
+    assert!(app.ui.close_tab.is_none() && app.session.ds().unwrap().is_dirty());
+
+    app.save_as_dialog();
+    let (_, snapshot, save_as) = pending.borrow_mut().pop().unwrap();
+    assert!(save_as);
+    app.session.execute("shape.rectangle", &json!({"x": 20, "y": 0, "width": 10, "height": 10})).unwrap();
+    let selected = "Trail map (1).figcraft";
+    assert!(app.document_stored(selected, snapshot));
+    assert!(app.session.ds().unwrap().is_dirty(), "the later rectangle wasn't written");
+    *kept.borrow_mut() = Some(selected.into());
+    close_by_saving(&mut app);
+    let (name, snapshot, save_as) = pending.borrow_mut().pop().unwrap();
+    assert_eq!(name, selected);
+    assert!(!save_as);
+    assert!(app.document_stored(&name, snapshot));
+    confirm_close_tab(&mut app, &ctx);
+    assert!(app.session.docs.is_empty(), "the confirmed write finishes closing");
 }
 
 /// A host that answers later whether it stored a document file ([`crate::Delivery::Pending`]):

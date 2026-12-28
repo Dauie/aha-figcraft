@@ -608,7 +608,7 @@ pub(crate) fn confirm_close(app: &mut FigApp, ctx: &Context) {
     // A Save as this question started: once its dialog is answered, closing goes on if the file
     // was saved; cancelled or failed, the window stays open.
     if let Some(uid) = app.ui.close_after_save_as {
-        if app.pending_dialog.is_some() {
+        if app.pending_dialog.is_some() || app.services.browser_save_pending(uid) {
             return;
         }
         app.ui.close_after_save_as = None;
@@ -744,11 +744,16 @@ pub(crate) fn confirm_close_tab(app: &mut FigApp, ctx: &Context) {
             let native = app.session.docs.get(i).and_then(|d| d.path.as_deref()).is_some_and(|p| {
                 !std::path::Path::new(p).extension().and_then(std::ffi::OsStr::to_str).is_some_and(|e| e.eq_ignore_ascii_case("fig"))
             });
-            if !native {
+            let browser = app.services.standalone_browser_saves();
+            if browser || !native {
                 app.ui.close_tab = Some(TabClose::AfterSaveAs(uid));
-                app.save_as_dialog();
-                if app.pending_dialog.is_none() {
-                    // No dialog could start: the tab stays open.
+                if browser {
+                    app.save();
+                } else {
+                    app.save_as_dialog();
+                }
+                if app.pending_dialog.is_none() && !app.services.browser_save_pending(uid) {
+                    // No dialog or browser write could start: the tab stays open.
                     app.ui.close_tab = None;
                 }
                 ctx.request_repaint();
@@ -761,7 +766,7 @@ pub(crate) fn confirm_close_tab(app: &mut FigApp, ctx: &Context) {
             }
         }
         TabClose::AfterSaveAs(_) => {
-            if app.pending_dialog.is_some() {
+            if app.pending_dialog.is_some() || app.services.browser_save_pending(uid) {
                 return;
             }
             app.ui.close_tab = None;
@@ -798,11 +803,16 @@ fn save_then_close(app: &mut FigApp, ctx: &Context) {
             app.session.docs.get(i).and_then(|d| d.path.as_deref()).is_some_and(|p| {
                 !std::path::Path::new(p).extension().and_then(std::ffi::OsStr::to_str).is_some_and(|e| e.eq_ignore_ascii_case("fig"))
             });
-        if !native {
+        let browser = app.services.standalone_browser_saves();
+        if browser || !native {
             app.ui.close_after_save_as = Some(uid);
-            app.save_as_dialog();
-            if app.pending_dialog.is_none() {
-                // No dialog could start: stay open.
+            if browser {
+                app.save();
+            } else {
+                app.save_as_dialog();
+            }
+            if app.pending_dialog.is_none() && !app.services.browser_save_pending(uid) {
+                // No dialog or browser write could start: stay open.
                 app.ui.close_after_save_as = None;
             }
             ctx.request_repaint();

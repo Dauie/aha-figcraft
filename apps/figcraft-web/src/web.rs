@@ -128,12 +128,14 @@ pub fn start() {
                     let shortcuts = crate::kept::KeptShortcuts::new(&session.prefs);
                     let music = crate::kept::KeptTimerMusic::new(&session.prefs);
                     let sticker_recents = crate::kept::KeptStickerRecents::new(&session.prefs);
+                    let saves = crate::standalone_saves::Saves::default();
                     let mut fig = FigApp::new(
                         session,
                         Box::new(WebServices {
                             reduce_motion,
                             ctx: cc.egui_ctx.clone(),
                             host: app_bridge.clone(),
+                            saves: saves.clone(),
                             shortcuts,
                             music,
                             sticker_recents,
@@ -187,7 +189,7 @@ pub fn start() {
                     if let Some(bridge) = &app_bridge {
                         bridge.listen(cc.egui_ctx.clone());
                     }
-                    Ok(Box::new(WebShell { fig, host: app_bridge, prototype, workspace }))
+                    Ok(Box::new(WebShell { fig, host: app_bridge, prototype, workspace, saves }))
                 }),
             )
             .await;
@@ -319,12 +321,13 @@ struct WebShell {
     prototype: Option<crate::embed_messages::Bridge>,
     /// Workspace mode: new files go to the page's server (`crate::workspace`).
     workspace: Option<crate::workspace::Workspace>,
+    saves: crate::standalone_saves::Saves,
 }
 
 impl WebShell {
     fn update_leave_warning(&self) {
         if self.host.is_none() {
-            craft_quit::web::hold_leave(self.fig.session.docs.iter().any(|d| d.is_dirty()));
+            craft_quit::web::hold_leave(self.saves.pending() || self.fig.session.docs.iter().any(|d| d.is_dirty()));
         }
     }
 }
@@ -344,6 +347,7 @@ impl eframe::App for WebShell {
         if let Some(bridge) = &self.host {
             bridge.frame(&mut self.fig, ctx, now_ms());
         }
+        self.saves.take_finished(&mut self.fig);
         figcraft_ui_egui::windows::guard(&mut self.fig, ctx, |fig| fig.background_tick(ctx));
         if let Some(workspace) = &mut self.workspace {
             let s = &self.fig.session;
@@ -409,6 +413,7 @@ struct WebServices {
     ctx: egui::Context,
     /// The host bridge in host mode: files are handed over instead of downloaded ([`crate::host`]).
     host: Option<crate::host::Bridge>,
+    saves: crate::standalone_saves::Saves,
     /// The shortcuts the storage holds as far as this page knows: only a change here is written.
     shortcuts: crate::kept::KeptShortcuts,
     /// The timer music the storage holds as far as this page knows: only a change here is written.
@@ -475,12 +480,21 @@ impl Services for WebServices {
     /// ([`crate::host`]).
     fn deliver_document(&mut self, name: &str, bytes: &[u8], file: FileSnapshot, save_as: bool) -> Delivery {
         if crate::api::capture(name, bytes) {
-            return Delivery::Saved;
+            return if self.host.is_some() { Delivery::Saved } else { Delivery::Downloaded };
         }
         if let Some(bridge) = &self.host {
             return bridge.post_document(name, bytes, file, save_as, now_ms(), &self.ctx);
         }
-        if self.download(name, bytes) { Delivery::Saved } else { Delivery::Refused }
+        self.saves.start(name, bytes, file, save_as, self.ctx.clone())
+    }
+    fn standalone_browser_saves(&self) -> bool {
+        self.host.is_none()
+    }
+    fn browser_file(&self, doc: u64) -> Option<String> {
+        self.saves.name(doc)
+    }
+    fn browser_save_pending(&self, doc: u64) -> bool {
+        self.saves.pending_for(doc)
     }
     fn host_file(&self, doc: u64) -> Option<String> {
         self.host.as_ref()?.host_file(doc)
@@ -725,7 +739,7 @@ impl Drop for PickerClosed {
     }
 }
 
-fn download(name: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue> {
+pub(crate) fn download(name: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;
     let body = document.body().ok_or("no body")?;

@@ -44,8 +44,7 @@ pub trait Services {
     fn pick_save(&mut self, _title: &str, _name: &str, _exts: &[&str]) -> DialogFuture {
         Box::pin(std::future::ready(None))
     }
-    /// The platform saves files by handing them over as downloads (the browser), not through
-    /// save dialogs.
+    /// The platform handles document bytes and exports (the browser), rather than native paths.
     fn downloads(&self) -> bool {
         false
     }
@@ -53,14 +52,25 @@ pub trait Services {
     fn download(&mut self, _name: &str, _bytes: &[u8]) -> bool {
         false
     }
-    /// Hand a document's own file over (Save and Save As where the platform saves by downloads),
-    /// as [`download`](Self::download) does. `save_as` asks the host for a new file even if the name matches.
-    /// `file` is the document as handed over, for a platform
-    /// whose host says only later whether it stored the file ([`Delivery::Pending`]); it then
+    /// Deliver a document's own file (Save and Save As). The default is an unconfirmed download.
+    /// `save_as` asks for a new file even if the name matches. `file` is the snapshot a platform
+    /// may confirm later ([`Delivery::Pending`]); it then
     /// calls [`FigApp::document_stored`](crate::FigApp::document_stored) with it, or
     /// [`FigApp::document_not_stored`](crate::FigApp::document_not_stored).
     fn deliver_document(&mut self, name: &str, bytes: &[u8], _file: FileSnapshot, _save_as: bool) -> Delivery {
-        if self.download(name, bytes) { Delivery::Saved } else { Delivery::Refused }
+        if self.download(name, bytes) { Delivery::Downloaded } else { Delivery::Refused }
+    }
+    /// Whether the standalone browser owns Save and the confirm-before-close flow.
+    fn standalone_browser_saves(&self) -> bool {
+        false
+    }
+    /// A standalone tab's reusable picker name, separate from a host's programmatic file.
+    fn browser_file(&self, _doc: u64) -> Option<String> {
+        None
+    }
+    /// A standalone browser write not yet applied, including one waiting on the picker.
+    fn browser_save_pending(&self, _doc: u64) -> bool {
+        false
     }
     /// The document file a host page opened as the tab `doc` (a document uid), where the app runs
     /// inside one (the browser's host mode): a Save of that document keeps this name instead of
@@ -220,6 +230,8 @@ pub enum Delivery {
     /// The file is on its way to a host that answers once it stored it or couldn't: the document
     /// keeps its unsaved changes until then.
     Pending,
+    /// The browser took a download; it has not confirmed a file was written.
+    Downloaded,
     /// Nothing was delivered.
     Refused,
 }
