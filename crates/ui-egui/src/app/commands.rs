@@ -31,6 +31,13 @@ impl FigApp {
 
     /// Run a command, surfacing errors as a toast. Returns the result.
     pub fn run(&mut self, id: &str, params: Value) -> Option<Value> {
+        if id == "file.close" {
+            let index = params.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok());
+            if self.session.docs.get(index.unwrap_or(self.session.active)).is_some_and(|d| self.services.browser_save_pending(d.uid)) {
+                self.toast(crate::i18n::tr(crate::windows::BROWSER_SAVE_PENDING));
+                return None;
+            }
+        }
         self.run_command(id, &params).map_err(|e| self.failed(id, &e)).ok()
     }
 
