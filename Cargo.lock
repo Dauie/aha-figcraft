@@ -3602,6 +3602,7 @@ name = "figcraft-web"
 version = "0.21.0"
 dependencies = [
  "base64 0.22.1",
+ "craft-quit",
  "craft-web-api",
  "craft-web-host",
  "eframe",

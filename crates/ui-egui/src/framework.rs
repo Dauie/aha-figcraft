@@ -80,7 +80,7 @@ pub fn headless_context() -> egui::Context {
 
 /// Who FigCraft is to the framework's dialogs (the update dialogs show its name and icon).
 pub(crate) fn host() -> Arc<Host> {
-    let builder = Host::builder(AppInfo { id: "figcraft", name: "FigCraft", version: env!("CARGO_PKG_VERSION") });
+    let builder = Host::builder(AppInfo { id: "figcraft", name: "Aha Thread", version: env!("CARGO_PKG_VERSION") });
     #[cfg(not(target_arch = "wasm32"))]
     let builder =
         builder.app_icon(craft_host::AppIconSource::new(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.figcraft.png")));
@@ -151,6 +151,57 @@ fn intern_claims(claims: Vec<Chord>) -> &'static [Chord] {
 }
 
 impl FigApp {
+    /// Leaves in `raw` the keys that belong in one frame ([`crate::keystrokes`]).
+    pub fn hand_over_keys(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Hidden ticks return the pending control batch as well as the host input. It was
+        // appended after hand_over and must reach the UI intact, with its original provenance.
+        let pass = ctx.cumulative_pass_nr_for(raw.viewport_id);
+        let replay = self
+            .applied_replay
+            .take_if(|old| old.viewport == raw.viewport_id)
+            .filter(|old| self.applied_frame == Some(raw.viewport_id) && old.pass == pass && raw.events.starts_with(&old.prefix))
+            .map(|old| raw.events.drain(old.start..old.prefix.len()).collect::<Vec<_>>());
+        if raw.events.iter().any(|event| matches!(event, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_))) {
+            // Browser Copy/Cut write during the clipboard callback. Paste ownership in the
+            // web shell also belongs to this frame. Neither may wait behind a typing step.
+            self.keystrokes.hand_over_clipboard(ctx, raw);
+        } else {
+            // The canvas has its own text editor. An open edit does not own the keyboard while a
+            // panel control has egui focus; use the same ownership check as the shortcut handler.
+            let canvas_typing = !self.ui.home && !crate::a11y::field_focused(ctx) && self.session.ds().is_ok_and(|d| d.text_edit.is_some());
+            let place = if canvas_typing { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
+            self.keystrokes.hand_over(ctx, raw, place);
+        }
+        if let Some(events) = replay {
+            self.append_control_batch(ctx, raw, events);
+        }
+    }
+
+    /// The desktop and browser shells' common raw-input step: pace host keys before adding
+    /// the batch the control channel has already prepared for this window.
+    pub fn prepare_raw_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.hand_over_keys(ctx, raw);
+        self.before_input(ctx);
+        let batch = crate::windows::take_input(self, raw.viewport_id);
+        self.append_control_batch(ctx, raw, batch);
+    }
+
+    fn append_control_batch(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, batch: Vec<egui::Event>) {
+        if batch.is_empty() {
+            return;
+        }
+        let start = raw.events.len();
+        raw.events.extend(batch);
+        if raw.viewport_id == egui::ViewportId::ROOT {
+            self.applied_replay = Some(crate::InjectedReplay {
+                viewport: raw.viewport_id,
+                pass: ctx.cumulative_pass_nr_for(raw.viewport_id),
+                start,
+                prefix: raw.events.clone(),
+            });
+        }
+    }
+
     /// The framework's part of `App::raw_input_hook`, once per frame before the first pass: takes what the runtime
     /// gathered since the last frame and gives the coming passes the root values (theme mode, interface scale and
     /// direction).

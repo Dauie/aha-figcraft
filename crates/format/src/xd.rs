@@ -789,7 +789,7 @@ impl Cx<'_> {
             "PUSH"
         } else {
             if !name.is_empty() && name != "none" {
-                self.warn("prototype transitions FigCraft doesn't have play instantly");
+                self.warn("prototype transitions Aha Thread doesn't have play instantly");
             }
             return Value::Null;
         };

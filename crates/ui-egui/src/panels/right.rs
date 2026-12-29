@@ -140,24 +140,79 @@ impl FigApp {
     }
 }
 
-/// The Share button's width: as wide as its label needs (longer in some languages).
+fn share_label(online: bool) -> &'static str {
+    if online { tr("Share") } else { tr("Export") }
+}
+
+/// The Share or Export button's width: as wide as the translated label needs.
 pub(crate) fn share_width(ui: &Ui) -> f32 {
-    let label = ui.painter().layout_no_wrap(tr("Share").to_string(), semibold(11.5), Color32::WHITE);
+    let label = ui.painter().layout_no_wrap(share_label(figcraft_engine::live::ONLINE).to_string(), semibold(11.5), Color32::WHITE);
     (label.size().x + 24.0).max(56.0)
 }
 
-/// The Share button in `at` (the right panel's top bar, or a board's top-right pill while its
-/// panel is hidden), with the share popover under it.
+/// The Share or Export button in the right panel's top bar or a board's top-right pill.
 pub(crate) fn share_button(app: &mut FigApp, ui: &mut Ui, at: Rect) {
+    share_button_for(app, ui, at, figcraft_engine::live::ONLINE);
+}
+
+fn share_button_for(app: &mut FigApp, ui: &mut Ui, at: Rect, online: bool) {
     let t = Tokens::get(ui.ctx());
-    let resp = ui.interact(at, ui.scope_id().with("share"), Sense::click()).tip(tr("Share: live session, export"));
+    let label = share_label(online);
+    let tip = if online { tr("Share: live session, export") } else { label };
+    let resp = ui.interact(at, ui.scope_id().with("share"), Sense::click()).tip(tip);
     let fill = if resp.hovered() { t.accent_hover } else { t.accent };
     let ink = crate::theme::text_ink(t.tool_foreground, fill);
-    let label = ui.painter().layout_no_wrap(tr("Share").to_string(), semibold(11.5), ink);
+    let label = ui.painter().layout_no_wrap(label.to_string(), semibold(11.5), ink);
     ui.painter().rect_filled(at, CornerRadius::same(6), fill);
     ui.painter().rect_stroke(at, CornerRadius::same(6), egui::Stroke::new(1.0, t.accent_edge), egui::StrokeKind::Inside);
     ui.painter().galley(at.center() - label.size() / 2.0, label, ink);
-    crate::live::share_popover(app, &resp);
+    crate::live::share_popover(app, &resp, online);
+}
+
+#[cfg(test)]
+#[test]
+fn the_offline_top_button_opens_export_without_sharing() {
+    use crate::live_tests::{Harness, flat, has_text, text_center};
+
+    let (mut h, _) = Harness::new();
+    let ctx = h.ctx.clone();
+    crate::theme::install_fonts(&ctx, false, 0);
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 400.0));
+    let anchor = Rect::from_min_size(pos2(40.0, 40.0), vec2(90.0, 32.0));
+    let mut time = 0.0;
+    let mut frame = |app: &mut FigApp, events| {
+        time += 1.0 / 60.0;
+        let input = egui::RawInput { screen_rect: Some(screen), time: Some(time), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| share_button_for(app, ui, anchor, false));
+        out.textures_delta.clear();
+        flat(&out.shapes)
+    };
+    let click = |at, pressed| {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE },
+        ]
+    };
+    let shapes = frame(&mut h.app, vec![]);
+    assert!(has_text(&shapes, "Export"));
+    assert!(!has_text(&shapes, "Share"));
+    for pressed in [true, false] {
+        frame(&mut h.app, click(text_center(&shapes, "Export"), pressed));
+    }
+    frame(&mut h.app, vec![egui::Event::PointerMoved(pos2(590.0, 390.0))]);
+    for _ in 0..12 {
+        frame(&mut h.app, vec![]);
+    }
+    let shapes = frame(&mut h.app, vec![]);
+    assert!(has_text(&shapes, "Export…"));
+    for label in ["Share this file", "Start sharing", "Join with a code"] {
+        assert!(!has_text(&shapes, label));
+    }
+    assert!(!h.app.ui.export_preview, "the top button opens a menu, not the export dialog");
+    for pressed in [true, false] {
+        frame(&mut h.app, click(text_center(&shapes, "Export…"), pressed));
+    }
+    assert!(h.app.ui.export_preview);
 }
 
 /// Draw the right panel: people, present and share controls, Design/Prototype tabs and zoom

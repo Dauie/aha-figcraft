@@ -188,7 +188,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
         sidebar(app, ui, &t, side);
         let main =
             if rtl { Rect::from_min_max(rect.min, pos2(side.min.x, rect.max.y)) } else { Rect::from_min_max(pos2(side.max.x, rect.min.y), rect.max) };
-        if app.ui.home_view.file_query.trim().is_empty() && app.ui.home_view.section == Section::Online {
+        if figcraft_engine::live::ONLINE && app.ui.home_view.file_query.trim().is_empty() && app.ui.home_view.section == Section::Online {
             // Your online files lay themselves out in the area (and scroll their own list).
             let area = main.shrink2(vec2(40.0, 24.0));
             crate::online::section(app, ui, area, &t);
@@ -205,7 +205,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
                             match app.ui.home_view.section {
                                 Section::Templates => templates(app, ui, &t),
                                 section if section.library() && crate::home_projects::available() => crate::home_projects::section(app, ui, &t),
-                                _ => recents(app, ui, &t),
+                                _ => recents(app, ui, &t, figcraft_engine::live::ONLINE),
                             }
                         } else {
                             search_results(app, ui, &t);
@@ -243,14 +243,8 @@ fn sidebar(app: &mut FigApp, ui: &mut Ui, t: &Tokens, left: Rect) {
     let rtl = widgets::rtl(ui);
     let icon = widgets::flip_rect(rtl, left, Rect::from_min_size(pos2(left.min.x + 12.0, y - 4.0), vec2(32.0, 32.0)));
     crate::theme::paint_app_icon(ui, icon);
-    let mark_x = if rtl {
-        let font = crate::theme::brand(16.0);
-        let width = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), t.text).size().x;
-        icon.min.x - 8.0 - width("Fig") - width("Craft")
-    } else {
-        left.min.x + 52.0
-    };
-    crate::theme::paint_wordmark(ui.painter(), pos2(mark_x, y + 12.0), 16.0, t);
+    let (mark_x, align) = if rtl { (icon.min.x - 8.0, Align2::RIGHT_CENTER) } else { (left.min.x + 52.0, Align2::LEFT_CENTER) };
+    crate::theme::paint_wordmark(ui.painter(), pos2(mark_x, y + 12.0), align, 16.0, t);
     y += 52.0;
     let search = Rect::from_min_size(pos2(left.min.x + 8.0, y), vec2(SIDEBAR - 16.0, widgets::FIELD_H));
     ui.scope_builder(egui::UiBuilder::new().max_rect(search), |ui| {
@@ -268,7 +262,7 @@ fn sidebar(app: &mut FigApp, ui: &mut Ui, t: &Tokens, left: Rect) {
     });
     y += widgets::FIELD_H + 12.0;
     for (i, (section, icon, label)) in Section::ALL.into_iter().enumerate() {
-        if section.library() && !crate::home_projects::available() {
+        if section.library() && !crate::home_projects::available() || section == Section::Online && !figcraft_engine::live::ONLINE {
             continue;
         }
         if i == 3 {
@@ -345,7 +339,7 @@ fn search_results(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
 
     let online: Vec<_> = app.session.prefs.online_files.iter().filter(|f| file_matches(&f.name, &f.server, &query)).cloned().collect();
     let mut open_online = None;
-    if !online.is_empty() {
+    if figcraft_engine::live::ONLINE && !online.is_empty() {
         subheading(ui, t, tr("Online files"));
         for f in &online {
             count += 1;
@@ -436,11 +430,11 @@ fn action_card(ui: &mut Ui, t: &Tokens, icon: Icon, title: &str, sub: &str) -> b
     resp.clicked()
 }
 
-fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
+fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens, online: bool) {
     heading(ui, t, tr("Recents"));
     let (mut new_file, mut new_board, mut open, mut restore) = (false, false, false, false);
     ui.with_layout(row_layout(ui).with_main_wrap(true), |ui| {
-        new_file = action_card(ui, t, Icon::PenNib, tr("New design file"), tr("Start from a blank canvas"));
+        new_file = action_card(ui, t, icons::file_mark(figcraft_doc::FileKind::Design), tr("New design file"), tr("Start from a blank canvas"));
         new_board = action_card(ui, t, Icon::Board, tr("New board"), tr("Sticky notes, shapes and connectors"));
         open = action_card(ui, t, Icon::Page, tr("Open file"), tr("Open .figcraft, .svg or images"));
         // This run started without the last one's windows and tabs.
@@ -459,12 +453,14 @@ fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
         app.open_dialog();
     }
     // Join a file someone shared (the Join dialog shows what the join is doing).
-    subheading(ui, t, tr("Join with a code"));
-    ui.scope(|ui| {
-        ui.set_max_width(540.0);
-        crate::live::join_row(app, ui, 260.0);
-    });
-    opened_join(app);
+    if online {
+        subheading(ui, t, tr("Join with a code"));
+        ui.scope(|ui| {
+            ui.set_max_width(540.0);
+            crate::live::join_row(app, ui, 260.0);
+        });
+        opened_join(app);
+    }
     if !app.session.prefs.getting_started_dismissed {
         ui.add_space(28.0);
         getting_started(app, ui, t);
@@ -482,6 +478,31 @@ fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     crate::home_recents::section(app, ui, t, "");
+}
+
+#[cfg(test)]
+#[test]
+fn home_hides_the_join_field_when_live_sessions_are_unavailable() {
+    use crate::live_tests::{Harness, flat, has_text, text_center};
+
+    let (mut h, _) = Harness::new();
+    crate::theme::install_fonts(&h.ctx, false, 0);
+    let mut draw = |online| {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1160.0, 850.0))), ..Default::default() };
+        let app = &mut h.app;
+        let mut out = h.ctx.run_ui(input, |ui| recents(app, ui, &Tokens::light(), online));
+        out.textures_delta.clear();
+        flat(&out.shapes)
+    };
+    let offline = draw(false);
+    for label in ["Join with a code", "Code or invite link", "Join"] {
+        assert!(!has_text(&offline, label), "Home must not offer to join when collaboration is off: {label}");
+    }
+    let online = draw(true);
+    for label in ["Join with a code", "Code or invite link", "Join"] {
+        assert!(has_text(&online, label), "online Home still shows {label}");
+    }
+    assert!(text_center(&offline, "Getting started").y + 40.0 < text_center(&online, "Getting started").y);
 }
 
 /// List each open file matching by name, path or design text across all pages once.
@@ -547,7 +568,8 @@ fn getting_started(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
     let width = ui.available_width().min(3.0 * CARD_W + 2.0 * GAP);
     let columns = if width >= 720.0 { 3 } else { 1 };
     let (cell_w, cell_h) = ((width - 32.0) / columns as f32, 62.0);
-    let rows = TIPS.len().div_ceil(columns);
+    let tips: Vec<_> = TIPS.into_iter().filter(|(.., command)| figcraft_engine::live::ONLINE || !command.starts_with("collab.")).collect();
+    let rows = tips.len().div_ceil(columns);
     let (rect, _) = ui.allocate_exact_size(vec2(width, 52.0 + rows as f32 * cell_h + 8.0), Sense::hover());
     a11y::container_bounds(ui, rect);
     ui.painter().rect_filled(rect, CornerRadius::same(8), t.field);
@@ -567,7 +589,7 @@ fn getting_started(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
         app.run("help.gettingStarted", json!({"show": false}));
         app.save_prefs();
     }
-    for (i, (title, line, command)) in TIPS.into_iter().enumerate() {
+    for (i, (title, line, command)) in tips.into_iter().enumerate() {
         let cell = Rect::from_min_size(
             rect.min + vec2(16.0 + (i % columns) as f32 * cell_w, 48.0 + (i / columns) as f32 * cell_h),
             vec2(cell_w - 16.0, cell_h),

@@ -27,7 +27,7 @@ pub struct Tokens {
     /// The accent (Preferences ▸ Accent color; [`BRAND`] by default) for solid surfaces.
     pub accent: Color32,
     /// A deeper shade of the accent for thin outlines, markers and fills under white text: at
-    /// least 4.5:1 against white ([`ACCENT`] for the built-in green).
+    /// least 4.5:1 against white ([`ACCENT`] for the built-in blue).
     pub accent_strong: Color32,
     pub accent_hover: Color32,
     pub accent_on: Color32,
@@ -73,13 +73,14 @@ pub struct Tokens {
     pub tab_groups: [Color32; 8],
 }
 
-/// FigCraft's brand green for solid surfaces.
-pub const BRAND: Color32 = Color32::from_rgb(0x02, 0xDA, 0x96);
-/// Contrast-safe green for thin selection outlines and white-on-green labels.
-/// It reaches 4.5:1 on white and 3:1 on the dark canvas.
-pub const ACCENT: Color32 = Color32::from_rgb(0x00, 0x87, 0x5F);
-/// Ink on the bright green brand surface (white would not have enough contrast).
-pub const ACCENT_ON: Color32 = Color32::from_rgb(0x07, 0x35, 0x2A);
+/// Aha Thread's brand blue, from the window-and-pointer mark, for solid surfaces.
+pub const BRAND: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
+/// Deeper blue for light-page outlines and white-on-blue labels. It also reaches 3:1 on
+/// the dark canvas; denser dark surfaces use [`accent_over`] to find a lighter outline.
+pub const ACCENT: Color32 = Color32::from_rgb(0x24, 0x5F, 0xE4);
+/// White ink on the blue brand surface.
+pub const ACCENT_ON: Color32 = Color32::WHITE;
+const DARK_FOCUS: Color32 = Color32::from_rgb(0x5B, 0x8F, 0xFE);
 /// Id of the canvas overlays' accent for this frame ([`set_canvas_page`]).
 const CANVAS_ACCENT: &str = "figcraft-canvas-accent";
 
@@ -160,17 +161,15 @@ pub fn accent_over_all(t: &Tokens, grounds: &[Color32]) -> Color32 {
     })
 }
 
-/// The accent for a mark that alone shows a state (a selection ring, a current-item dot, a
-/// selected keyframe) on `ground`: the accent itself while it stands out there as well as the
-/// built-in green does (the green always does), else the shade [`accent_over`] picks, so an
-/// accent in the panel's own colour still shows.
+/// The accent for a mark that shows a state (a selection ring, a current-item dot, a selected
+/// keyframe): the accent itself at 3:1 on `ground`, else the contrast-safe outline shade.
 pub fn accent_mark(t: &Tokens, ground: Color32) -> Color32 {
-    if ratio(t.accent, ground) >= ratio(BRAND, ground).min(MARK_CONTRAST) { t.accent } else { accent_over(t, ground) }
+    if ratio(t.accent, ground) >= MARK_CONTRAST { t.accent } else { accent_over(t, ground) }
 }
 
 /// A translucent tint of the accent (`k`: its opacity) for a bar or line drawn on `ground`: the
-/// accent's own while, painted there, it stands off `ground` as far as the built-in green's tint
-/// does (the green's always does), else the tint of a shade that does: the mark shade
+/// accent's own while, painted there, it stands off `ground` as far as the default blue's tint
+/// does (up to `TINT_STEP`), else the tint of a shade that does: the mark shade
 /// ([`accent_mark`]), the focus colour, then black or white.
 pub fn accent_tint(t: &Tokens, ground: Color32, k: f32) -> Color32 {
     let ground = Color32::from_rgb(ground.r(), ground.g(), ground.b());
@@ -197,22 +196,20 @@ pub fn text_ink(preferred: Color32, bg: Color32) -> Color32 {
     if ratio(preferred, bg) >= 4.5 { preferred } else { ink_on(bg) }
 }
 
-/// A progress bar's fill on its `track`: the accent's deeper shade (the darker green by default)
-/// while it shows there as well as that green does, else the shade [`accent_over`] picks.
+/// A progress bar's accent fill reads at 3:1 on its track.
 pub fn progress(t: &Tokens, track: Color32) -> Color32 {
-    if ratio(t.accent_strong, track) >= ratio(ACCENT, track).min(MARK_CONTRAST) { t.accent_strong } else { accent_over(t, track) }
+    accent_over(t, track)
 }
 
 /// The fill of a selected vector point or handle, drawn in the canvas accent `col` beside the white
-/// fill of the unselected ones: `col` while it stands apart from white (the greens do), else a
+/// fill of the unselected ones: `col` while it stands apart from white, else a
 /// deeper shade of it at 3:1 on white, so a white or near-white accent still tells them apart.
 pub fn selected_point(col: Color32) -> Color32 {
     let col = Color32::from_rgb(col.r(), col.g(), col.b());
     if ratio(col, Color32::WHITE) >= POINT_STEP { col } else { shade(col, Color32::BLACK, |x| ratio(x, Color32::WHITE) >= MARK_CONTRAST) }
 }
 
-/// How far a selected point's fill stands from the white of an unselected one, at the least (the
-/// bright green is 1.8:1).
+/// How far a selected point's fill stands from the white of an unselected one, at the least.
 const POINT_STEP: f32 = 1.5;
 
 /// An accent fill that marks a state (an active tool, a checked box, a toggle that is on) or a
@@ -243,7 +240,7 @@ pub fn under_white(t: &Tokens, c: Color32) -> Color32 {
 }
 
 /// The accent the preferences keep (`#RRGGBB`, `pref.accentColor`); empty or anything else: the
-/// built-in green ([`BRAND`]).
+/// built-in blue ([`BRAND`]).
 pub fn accent_color(hex: &str) -> Color32 {
     let hex = hex.strip_prefix('#').unwrap_or(hex);
     let channel = |i: usize| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
@@ -305,7 +302,7 @@ impl Tokens {
             border: Color32::from_rgb(0xE6, 0xE6, 0xE6),
             border_strong: Color32::from_rgb(0xD9, 0xD9, 0xD9),
             text: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-            // 4.7:1 on fields and hovered rows (#F5F5F5), 4.6:1 on selected rows: WCAG AA.
+            // At least 4.5:1 on fields, hovered rows and selected rows: WCAG AA.
             text_secondary: Color32::from_rgb(0x6E, 0x6E, 0x6E),
             // Dim text: 3.2:1 on the selected component row (#F1E9FF, the tightest of the
             // rows it lands on; #8A8A8A was 2.93:1 there), still dimmer than secondary text.
@@ -318,15 +315,14 @@ impl Tokens {
             field_hover_border: Color32::from_rgb(0xE6, 0xE6, 0xE6),
             accent: BRAND,
             accent_strong: ACCENT,
-            accent_hover: Color32::from_rgb(0x00, 0xAD, 0x78),
+            accent_hover: Color32::from_rgb(0x1D, 0x4E, 0xD8),
             accent_on: ACCENT_ON,
             tool_foreground: ACCENT_ON,
-            // Darker green keeps links and labels legible on white and selected rows.
-            accent_text: Color32::from_rgb(0x00, 0x7A, 0x56),
+            accent_text: Color32::from_rgb(0x19, 0x4D, 0xB7),
             accent_edge: Color32::TRANSPARENT,
             text_selection: BRAND.gamma_multiply(SELECTION_TINT),
-            selected_row: Color32::from_rgb(0xE0, 0xFB, 0xF1),
-            selected_row_child: Color32::from_rgb(0xF1, 0xFC, 0xF7),
+            selected_row: Color32::from_rgb(0xED, 0xF2, 0xFD),
+            selected_row_child: Color32::from_rgb(0xF5, 0xF7, 0xFE),
             // A shade darker than the canvas purple: 5.5:1 on white, 4.7:1 on the selected
             // component row and 5.0:1 on a hovered row (the canvas purple reaches 3.8:1 and 4.1:1).
             component: Color32::from_rgb(0x86, 0x38, 0xF0),
@@ -345,7 +341,7 @@ impl Tokens {
             menu_text: Color32::from_rgb(0xFF, 0xFF, 0xFF),
             menu_hover: ACCENT,
             menu_dim: Color32::from_rgb(0x9A, 0x9A, 0x9A),
-            focus: Color32::from_rgb(0x00, 0x7A, 0x56),
+            focus: BRAND,
             tab_groups: [
                 Color32::from_rgb(0x6E, 0x6E, 0x6E),
                 Color32::from_rgb(0x1F, 0x63, 0xD6),
@@ -381,14 +377,15 @@ impl Tokens {
             field_hover_border: Color32::from_rgb(0x4D, 0x4D, 0x4D),
             accent: BRAND,
             accent_strong: ACCENT,
-            accent_hover: Color32::from_rgb(0x52, 0xE9, 0xB7),
+            accent_hover: Color32::from_rgb(0x2C, 0x68, 0xF2),
             accent_on: ACCENT_ON,
             tool_foreground: ACCENT_ON,
-            accent_text: Color32::from_rgb(0x52, 0xE9, 0xB7),
-            accent_edge: Color32::TRANSPARENT,
+            accent_text: Color32::from_rgb(0x92, 0xB7, 0xFF),
+            // The base blue on the dark panel is below 3:1; the focus blue edges the button.
+            accent_edge: DARK_FOCUS,
             text_selection: BRAND.gamma_multiply(SELECTION_TINT),
-            selected_row: Color32::from_rgb(0x16, 0x42, 0x36),
-            selected_row_child: Color32::from_rgb(0x12, 0x37, 0x2D),
+            selected_row: Color32::from_rgb(0x25, 0x39, 0x5C),
+            selected_row_child: Color32::from_rgb(0x23, 0x34, 0x4E),
             // 5.4:1 on the panel, 4.6:1 on the selected component row, 4.5:1 on a hovered row
             // (the canvas purple reaches 3.1:1 and 2.7:1, #1903).
             component: Color32::from_rgb(0xD2, 0x7C, 0xFF),
@@ -407,7 +404,7 @@ impl Tokens {
             menu_text: Color32::from_rgb(0xFF, 0xFF, 0xFF),
             menu_hover: ACCENT,
             menu_dim: Color32::from_rgb(0x9A, 0x9A, 0x9A),
-            focus: BRAND,
+            focus: DARK_FOCUS,
             tab_groups: [
                 Color32::from_rgb(0xA0, 0xA0, 0xA0),
                 Color32::from_rgb(0x6E, 0xA8, 0xFF),
@@ -421,7 +418,7 @@ impl Tokens {
         }
     }
 
-    /// These tokens with `accent` (opaque) in place of the built-in green: each theme takes its own
+    /// These tokens with `accent` (opaque) in place of the built-in blue: each theme takes its own
     /// shades of it, chosen so that text, outlines and the focus ring keep their contrast
     /// ([`BRAND`]: the tokens as they are).
     pub fn with_accent(self, accent: Color32) -> Self {
@@ -489,10 +486,8 @@ impl Tokens {
             over(t.text_selection, self.field),
         ];
         t.accent_text = shade(base, toward, |x| grounds.iter().all(|g| ratio(x, *g) >= 4.5));
-        // Primary buttons: an accent that sits as close to the panel as the built-in green or
-        // closer takes a 1 px edge that reads on the panel, so the button keeps its shape.
-        let edge = |x: Color32| ratio(x, self.panel) >= ratio(BRAND, self.panel).min(MARK_CONTRAST);
-        t.accent_edge = if edge(base) { Color32::TRANSPARENT } else { accent_over(&t, self.panel) };
+        // Primary buttons: if the fill doesn't read on the panel at 3:1, give it a visible edge.
+        t.accent_edge = if ratio(base, self.panel) >= MARK_CONTRAST { Color32::TRANSPARENT } else { accent_over(&t, self.panel) };
         // A hovered primary button: lighter in the dark theme, deeper in the light one; the other
         // way when that shows no change (black, white) or costs its label's contrast; failing
         // both, a step away from the label's colour, which only adds contrast.
@@ -576,7 +571,7 @@ fn visuals(t: Tokens) -> Visuals {
     v.menu_corner_radius = egui::CornerRadius::same(MENU_RADIUS);
     v.selection.bg_fill = t.text_selection;
     // Also the colour of selected text on that highlight (and a focused text box's outline): the
-    // theme's readable green, not the darker one that sinks into the dark theme's highlight.
+    // theme's readable accent, not the deeper shade that sinks into the dark highlight.
     v.selection.stroke = Stroke::new(1.0, t.accent_text);
     v.hyperlink_color = t.accent_text;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open, &mut v.widgets.noninteractive] {
@@ -809,20 +804,13 @@ pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
 }
 
-pub fn brand(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("brand".into()))
+/// The Aha Thread wordmark used in the home sidebar and About window.
+pub fn paint_wordmark(painter: &egui::Painter, at: egui::Pos2, align: egui::Align2, size: f32, t: &Tokens) {
+    let font = FontId::new(size, FontFamily::Name("brand".into()));
+    painter.text(at, align, "Aha Thread", font, t.text);
 }
 
-/// The two-tone Archivo wordmark used in the home sidebar and About window.
-pub fn paint_wordmark(painter: &egui::Painter, left_center: egui::Pos2, size: f32, t: &Tokens) {
-    let font = brand(size);
-    let fig = painter.layout_no_wrap("Fig".into(), font.clone(), t.text);
-    let fig_width = fig.size().x;
-    painter.galley(egui::pos2(left_center.x, left_center.y - fig.size().y / 2.0), fig, t.text);
-    painter.text(egui::pos2(left_center.x + fig_width, left_center.y), egui::Align2::LEFT_CENTER, "Craft", font, t.accent_text);
-}
-
-/// Paint the owner's original chameleon icon from the existing app asset.
+/// Paint the Aha Thread app icon from the existing window-and-pointer asset.
 pub fn paint_app_icon(ui: &egui::Ui, rect: egui::Rect) {
     static ICON: OnceLock<Option<egui::ColorImage>> = OnceLock::new();
     let image = ICON.get_or_init(|| {
@@ -834,9 +822,9 @@ pub fn paint_app_icon(ui: &egui::Ui, rect: egui::Rect) {
         crate::icons::paint(ui.painter(), rect.shrink(rect.width() * 0.22), crate::icons::Icon::Logo, ACCENT_ON);
         return;
     };
-    let id = egui::Id::unique("figcraft_original_app_icon");
+    let id = egui::Id::unique("aha_thread_app_icon");
     let texture = ui.ctx().data(|data| data.get_temp::<egui::TextureHandle>(id)).unwrap_or_else(|| {
-        let texture = ui.ctx().load_texture("figcraft-original-app-icon", image.clone(), egui::TextureOptions::LINEAR);
+        let texture = ui.ctx().load_texture("aha-thread-app-icon", image.clone(), egui::TextureOptions::LINEAR);
         ui.ctx().data_mut(|data| data.insert_temp(id, texture.clone()));
         texture
     });
@@ -881,16 +869,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn canvas_overlays_take_the_green_that_stands_out_on_the_page() {
+    fn home_and_about_paint_the_thread_wordmark() {
+        let (mut h, _) = crate::live_tests::Harness::new();
+        h.app.ui.home = true;
+        let home = h.frames(3);
+        h.app.ui.home = false;
+        h.app.ui.about = true;
+        let about = h.frames(3);
+        for shapes in [home, about] {
+            assert!(crate::live_tests::has_text(&shapes, "Aha Thread"));
+            assert!(!crate::live_tests::has_text(&shapes, "Fig"));
+            assert!(!crate::live_tests::has_text(&shapes, "Craft"));
+        }
+    }
+
+    #[test]
+    fn thread_blue_keeps_default_buttons_text_and_selection_readable() {
+        let blue = Color32::from_rgb(0x25, 0x63, 0xEB);
+        for t in [Tokens::light(), Tokens::dark()] {
+            assert_eq!(t.accent, blue);
+            for fill in [t.accent, t.accent_hover] {
+                assert!(ratio(t.tool_foreground, fill) >= 4.5, "button label on {fill:?}");
+                assert!(ratio(fill, t.panel) >= 3.0 || ratio(t.accent_edge, t.panel) >= 3.0, "button on {:?}", t.panel);
+            }
+            for ground in [t.canvas, t.panel, t.field, t.tab_bar, t.selected_row] {
+                assert!(ratio(accent_over(&t, ground), ground) >= 3.0, "selection on {ground:?}");
+                assert!(ratio(t.focus, ground) >= 3.0, "focus on {ground:?}");
+            }
+            for ground in [t.panel, t.field] {
+                let selection = over(t.text_selection, ground);
+                assert!(ratio(t.accent_text, selection) >= 4.5, "selected text on {selection:?}");
+            }
+            assert!(ratio(Color32::WHITE, under_white(&t, t.accent)) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn canvas_overlays_take_the_blue_that_stands_out_on_the_page() {
         let ctx = Context::default();
         assert_eq!(canvas_accent(&ctx), ACCENT, "before any page shows");
         set_canvas_page(&ctx, Color32::from_rgb(0x1E, 0x1E, 0x1E));
-        assert_eq!(canvas_accent(&ctx), BRAND, "the bright green on a dark page");
+        assert_eq!(canvas_accent(&ctx), BRAND, "the brighter blue on a dark page");
         set_canvas_page(&ctx, Color32::WHITE);
-        assert_eq!(canvas_accent(&ctx), ACCENT, "the darker green on a light page");
+        assert_eq!(canvas_accent(&ctx), ACCENT, "the deeper blue on a light page");
         set_canvas_page(&ctx, Color32::from_rgb(0xF5, 0xF5, 0xF5));
         assert_eq!(canvas_accent(&ctx), ACCENT);
-        // White text never sits on the bright green.
+        // White text uses the deeper blue.
         let t = Tokens::light();
         assert_eq!(under_white(&t, BRAND), ACCENT);
         assert_eq!(under_white(&t, COMPONENT), COMPONENT);
@@ -998,7 +1022,7 @@ mod tests {
     fn any_accent_keeps_text_outlines_and_focus_readable_in_both_themes() {
         let presets = figcraft_engine::ACCENT_PRESETS.map(|(_, hex)| accent_color(hex));
         for base in [Tokens::light(), Tokens::dark()] {
-            assert_eq!(base.with_accent(BRAND), base, "the built-in green leaves the tokens as they are");
+            assert_eq!(base.with_accent(BRAND), base, "the built-in blue leaves the tokens as they are");
             for accent in presets.into_iter().chain(EDGE_ACCENTS) {
                 let t = base.with_accent(accent);
                 let what = format!("{} theme, accent {accent:?}", if t.dark { "dark" } else { "light" });
@@ -1131,18 +1155,15 @@ mod tests {
     }
 
     #[test]
-    fn state_marks_show_on_their_ground_and_the_green_keeps_its_own() {
+    fn state_marks_show_on_their_ground_even_with_the_default_blue() {
         let presets = figcraft_engine::ACCENT_PRESETS.map(|(_, hex)| accent_color(hex));
         for base in [Tokens::light(), Tokens::dark()] {
-            for g in [base.panel, base.field, base.selected_row] {
-                assert_eq!(accent_mark(&base, g), BRAND, "the built-in green draws its marks as before");
-            }
             let matching = [base.panel, base.field, base.hover, base.bg];
-            for accent in presets.into_iter().chain(EDGE_ACCENTS).chain(matching) {
+            for accent in [BRAND].into_iter().chain(presets).chain(EDGE_ACCENTS).chain(matching) {
                 let t = base.with_accent(accent);
                 for g in [t.panel, t.field, t.selected_row] {
                     let m = accent_mark(&t, g);
-                    assert!(ratio(m, g) >= ratio(BRAND, g).min(MARK_CONTRAST), "accent {accent:?}: the mark {m:?} on {g:?}");
+                    assert!(ratio(m, g) >= MARK_CONTRAST, "accent {accent:?}: the mark {m:?} on {g:?}");
                 }
             }
         }
@@ -1150,7 +1171,7 @@ mod tests {
 
     #[test]
     fn selected_vector_points_stand_apart_from_the_white_ones_whatever_the_accent() {
-        // The greens draw as before.
+        // Both default blues already stand apart from white.
         assert_eq!(selected_point(BRAND), BRAND);
         assert_eq!(selected_point(ACCENT), ACCENT);
         let ctx = Context::default();
@@ -1176,11 +1197,11 @@ mod tests {
     }
 
     #[test]
-    fn accent_tints_show_on_their_ground_and_the_green_keeps_its_own() {
+    fn accent_tints_show_on_their_ground_and_the_default_keeps_its_own() {
         let presets = figcraft_engine::ACCENT_PRESETS.map(|(_, hex)| accent_color(hex));
         for base in [Tokens::light(), Tokens::dark()] {
             for k in [0.35, 0.45] {
-                assert_eq!(accent_tint(&base, base.panel, k), BRAND.gamma_multiply(k), "the green's tint as before");
+                assert_eq!(accent_tint(&base, base.panel, k), BRAND.gamma_multiply(k), "the default blue's own tint");
                 for accent in presets.into_iter().chain(EDGE_ACCENTS).chain([base.panel, base.field, base.hover, base.bg]) {
                     let t = base.with_accent(accent);
                     let lit = over(accent_tint(&t, t.panel, k), t.panel);
@@ -1225,14 +1246,13 @@ mod tests {
     }
 
     #[test]
-    fn a_progress_bar_shows_on_its_track_and_the_green_keeps_its_shade() {
+    fn a_progress_bar_shows_on_its_track_even_with_the_default_blue() {
         for base in [Tokens::light(), Tokens::dark()] {
-            assert_eq!(progress(&base, base.hover), ACCENT, "the darker green as before");
             let presets = figcraft_engine::ACCENT_PRESETS.map(|(_, hex)| accent_color(hex));
-            for accent in presets.into_iter().chain(EDGE_ACCENTS).chain([base.hover, base.panel]) {
+            for accent in [BRAND].into_iter().chain(presets).chain(EDGE_ACCENTS).chain([base.hover, base.panel]) {
                 let t = base.with_accent(accent);
                 let p = progress(&t, t.hover);
-                assert!(ratio(p, t.hover) >= ratio(ACCENT, t.hover).min(MARK_CONTRAST), "accent {accent:?}: the bar {p:?} on its track");
+                assert!(ratio(p, t.hover) >= MARK_CONTRAST, "accent {accent:?}: the bar {p:?} on its track");
             }
         }
     }
@@ -1294,7 +1314,7 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_accent_reads_back_and_anything_else_is_the_green() {
+    fn a_saved_accent_reads_back_and_anything_else_is_the_default_blue() {
         assert_eq!(accent_color("#0D99FF"), Color32::from_rgb(0x0D, 0x99, 0xFF));
         for junk in ["", "#12345", "#GGGGGG", "0D99FF00", "é9FF00", "#0D99F"] {
             assert_eq!(accent_color(junk), BRAND, "{junk:?}");

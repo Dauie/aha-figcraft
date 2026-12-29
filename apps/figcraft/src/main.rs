@@ -217,14 +217,7 @@ impl eframe::App for App {
             // `logic`, after `set_gate`.
             menu.poll(ctx);
         }
-        // Pointer and key events sent over the control channel (`ui.input`), for the window
-        // about to draw.
-        if let Some(events) = with_app(|fig| {
-            fig.before_input(ctx);
-            figcraft_ui_egui::windows::take_input(fig, raw_input.viewport_id)
-        }) {
-            raw_input.events.extend(events);
-        }
+        with_app(|fig| fig.prepare_raw_input(ctx, raw_input));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -277,6 +270,10 @@ fn window_app_id() -> &'static str {
     if launch_profile::current().is_nightly() { NIGHTLY_WINDOW_ID } else { "ai.storyteller.figcraft" }
 }
 
+fn display_name() -> &'static str {
+    if launch_profile::current().is_nightly() { "Aha Thread Nightly" } else { "Aha Thread" }
+}
+
 /// Whether a desktop session can show a dialog (a headless run has no one to ask).
 fn desktop_session() -> bool {
     cfg!(windows)
@@ -306,7 +303,7 @@ fn report_launch_profile_error(error: &str) -> ! {
             eprintln!("FigCraft launch profile: {error}");
         } else {
             let _ = rfd::MessageDialog::new()
-                .set_title("FigCraft Nightly")
+                .set_title("Aha Thread Nightly")
                 .set_description(error)
                 .set_level(rfd::MessageLevel::Error)
                 .set_buttons(rfd::MessageButtons::Ok)
@@ -603,7 +600,7 @@ fn main() -> eframe::Result {
     // The app id is the Wayland app_id and the X11 window class on Linux: the desktop entry's name
     // and StartupWMClass (FreeBSD's package matches the binary's name instead).
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title(figcraft_ui_egui::channel::name())
+        .with_title(display_name())
         .with_app_id(window_app_id())
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([800.0, 500.0])
@@ -664,9 +661,9 @@ fn main() -> eframe::Result {
     let nightly_notice = Arc::new(std::sync::atomic::AtomicBool::new(false));
     if previous_unclean || health_warning {
         let message = if previous_unclean {
-            "The previous FigCraft Nightly session did not finish normally. You can report a problem from About. No diagnostics have been sent."
+            "The previous Aha Thread Nightly session did not finish normally. You can report a problem from About. No diagnostics have been sent."
         } else {
-            "FigCraft Nightly could not record its session health in its private profile. You can still edit, but detecting an abnormal exit is unavailable."
+            "Aha Thread Nightly could not record its session health in its private profile. You can still edit, but detecting an abnormal exit is unavailable."
         };
         with_app(|fig| fig.toast(message));
     }
@@ -854,8 +851,8 @@ fn window_chrome(viewport: egui::ViewportBuilder, title_bar: figcraft_ui_egui::T
 /// window tiling).
 #[cfg(target_os = "macos")]
 fn macos_menu_layout() -> craft_menu::Layout {
-    // The build channel's name, so the Nightly's menus say "FigCraft Nightly".
-    let name = figcraft_ui_egui::channel::name();
+    // The build channel's name, so the Nightly's menus say "Aha Thread Nightly".
+    let name = display_name();
     let mut bar = craft_menu::MenuBar::default();
     bar.menus.push(craft_menu::Menu::new(
         name,
@@ -872,7 +869,7 @@ fn install_macos_menu(ctx: &egui::Context) -> Option<craft_menu::NativeMenu> {
         return Some(menu);
     }
     log::warn!("macOS menu bar: could not install Window menu; falling back to app menu only");
-    if let Err(e) = craft_menu::mac::install_app_menu(ctx, figcraft_ui_egui::channel::name()) {
+    if let Err(e) = craft_menu::mac::install_app_menu(ctx, display_name()) {
         log::warn!("app menu: kept winit's Quit, which ends the app without asking: {e}");
     }
     None

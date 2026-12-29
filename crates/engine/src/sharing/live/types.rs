@@ -9,10 +9,18 @@ use super::{
 /// A build can ship another one, or none: set `FIGCRAFT_DEFAULT_SERVER` when compiling to a
 /// server's address (`wss://host/`), or to nothing (`FIGCRAFT_DEFAULT_SERVER=`) for a build whose
 /// online sharing stays off until the user enters a server in Preferences.
+#[cfg(not(target_arch = "wasm32"))]
 pub const DEFAULT_SERVER: &str = match option_env!("FIGCRAFT_DEFAULT_SERVER") {
     Some(server) => server,
     None => "wss://collab.craftapps.dev/",
 };
+/// The web edition names no server: it has no online sharing ([`ONLINE`]).
+#[cfg(target_arch = "wasm32")]
+pub const DEFAULT_SERVER: &str = "";
+
+/// Whether this build has live sessions, online files and team servers. The web edition has none:
+/// its page may connect to its own site only, and there is no server for them there.
+pub const ONLINE: bool = !cfg!(target_arch = "wasm32");
 
 /// Most selected ids one presence update carries (the rest aren't shown to others).
 pub const MAX_SELECTION: usize = 10_000;

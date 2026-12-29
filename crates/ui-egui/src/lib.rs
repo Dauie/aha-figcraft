@@ -10,7 +10,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.figcraft.png")),
-    accent: Some([0x02, 0xda, 0x96]),
+    accent: Some([theme::BRAND.r(), theme::BRAND.g(), theme::BRAND.b()]),
     ..craft_update::suite::FIGCRAFT
 };
 
@@ -35,6 +35,7 @@ pub(crate) mod generate_vector;
 pub mod home;
 pub mod i18n;
 pub mod icons;
+pub mod keystrokes;
 pub mod live;
 pub mod menus;
 pub mod motion;
@@ -1233,6 +1234,8 @@ pub struct FigApp {
     control_waits: std::collections::BTreeMap<u64, (u64, f64)>,
     /// The music that plays while a board's timer runs (one loop for the whole app).
     pub(crate) timer_music: timer_music::TimerMusicUi,
+    /// Hands the keys of a slow frame over in steps ([`keystrokes`]).
+    pub(crate) keystrokes: keystrokes::Keystrokes,
     /// Input events from the control channel (`ui.input`) for the next frame's raw input.
     pub control_input: Vec<egui::Event>,
     /// Frames drawn and what asked for them (`ui.inspect`).
@@ -1286,6 +1289,8 @@ pub struct FigApp {
     pub(crate) applied_acks: Vec<PendingAck>,
     /// The batch taken into this frame's raw input, kept so a discarded pass gives it back.
     pub(crate) applied_input: Option<Vec<egui::Event>>,
+    /// Exact span and enclosing prefix of the root batch still in the host's raw input.
+    applied_replay: Option<InjectedReplay>,
     /// `handle("ui.input")` queued raw events whose acknowledgement waits for the applied pass
     /// (controller-only input is applied at once and needs no fence).
     pub(crate) control_input_queued: bool,
@@ -1321,6 +1326,14 @@ pub struct FigApp {
     /// Test-only count of the one IME observation each viewport pass makes.
     #[cfg(test)]
     pub(crate) ime_observations: u32,
+}
+
+/// The root viewport's pending control batch is `prefix[start..]`, not a later equal slice.
+struct InjectedReplay {
+    viewport: egui::ViewportId,
+    pass: u64,
+    start: usize,
+    prefix: Vec<egui::Event>,
 }
 
 /// What to do with the result of a command run in the background.

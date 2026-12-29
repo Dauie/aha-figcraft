@@ -41,6 +41,7 @@ pub fn start() {
         };
         let Some(canvas) = document.get_element_by_id(CANVAS_ID).and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok()) else {
             log::error!("missing <canvas id=\"{CANVAS_ID}\">");
+            crate::aha_handoff::failed();
             return;
         };
         // Host modes (`craft-web-host`): `?host=parent`, a same-origin page framing FigCraft, opens
@@ -82,6 +83,7 @@ pub fn start() {
                 Box::new(move |cc| {
                     // The UI runtime FigCraft's egui UI is hosted by; the page owns the canvas, so it has no window system.
                     figcraft_ui_egui::framework::install_headless(&cc.egui_ctx);
+                    crate::aha_handoff::install(&cc.egui_ctx);
                     if let Some(rs) = &cc.wgpu_render_state {
                         log::info!("figcraft-web: wgpu backend {:?}", rs.adapter.get_info().backend);
                     }
@@ -121,19 +123,19 @@ pub fn start() {
                     // embed above all: the page framing it must never get this site's files.
                     let editor = app_bridge.is_none() && present.is_none() && embed.is_none();
                     let recovered = crate::recovery::reopen(&mut session, editor, take_unsaved);
-                    // Live sessions: the browser joins sessions and publishes files to servers;
-                    // whatever arrives on the socket wakes the page for a frame.
-                    let ctx = cc.egui_ctx.clone();
-                    session.live.install(Box::new(figcraft_collab_net::NetLink::new(std::sync::Arc::new(move || ctx.request_repaint()))));
+                    // No link for live sessions is installed: the web edition has no online sharing
+                    // (`figcraft_engine::live::ONLINE`), and every command of it answers that it needs one.
                     let shortcuts = crate::kept::KeptShortcuts::new(&session.prefs);
                     let music = crate::kept::KeptTimerMusic::new(&session.prefs);
                     let sticker_recents = crate::kept::KeptStickerRecents::new(&session.prefs);
+                    let saves = crate::standalone_saves::Saves::default();
                     let mut fig = FigApp::new(
                         session,
                         Box::new(WebServices {
                             reduce_motion,
                             ctx: cc.egui_ctx.clone(),
                             host: app_bridge.clone(),
+                            saves: saves.clone(),
                             shortcuts,
                             music,
                             sticker_recents,
@@ -144,7 +146,7 @@ pub fn start() {
                     fig.note_recovered(recovered);
                     fig.note_shortcuts_left_out(&shortcuts_left_out);
                     // A workspace opens on its files: Home ▸ Online lists the team's.
-                    if workspace.is_some() {
+                    if figcraft_engine::live::ONLINE && workspace.is_some() {
                         fig.ui.home_view.section = figcraft_ui_egui::home::Section::Online;
                     }
                     if let Err(e) = crate::pasted::install(cc.egui_ctx.clone()) {
@@ -187,10 +189,11 @@ pub fn start() {
                     if let Some(bridge) = &app_bridge {
                         bridge.listen(cc.egui_ctx.clone());
                     }
-                    Ok(Box::new(WebShell { fig, host: app_bridge, prototype, workspace }))
+                    Ok(Box::new(WebShell { fig, host: app_bridge, prototype, workspace, saves }))
                 }),
             )
             .await;
+        crate::aha_handoff::started(result.is_ok());
         // Ready only once the runner is up: starting can still fail after the app is made.
         if let Some(bridge) = &bridge {
             match &result {
@@ -201,7 +204,7 @@ pub fn start() {
         if let Some(el) = document.get_element_by_id(LOADING_ID) {
             match result {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>FigCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
+                Err(e) => el.set_text_content(Some(&format!("Aha Thread failed to start: {e:?}. A browser with WebGPU or WebGL2 is required."))),
             }
         }
     });
@@ -318,6 +321,15 @@ struct WebShell {
     prototype: Option<crate::embed_messages::Bridge>,
     /// Workspace mode: new files go to the page's server (`crate::workspace`).
     workspace: Option<crate::workspace::Workspace>,
+    saves: crate::standalone_saves::Saves,
+}
+
+impl WebShell {
+    fn update_leave_warning(&self) {
+        if self.host.is_none() {
+            craft_quit::web::hold_leave(self.saves.pending() || self.fig.session.docs.iter().any(|d| d.is_dirty()));
+        }
+    }
 }
 
 impl eframe::App for WebShell {
@@ -335,6 +347,7 @@ impl eframe::App for WebShell {
         if let Some(bridge) = &self.host {
             bridge.frame(&mut self.fig, ctx, now_ms());
         }
+        self.saves.take_finished(&mut self.fig);
         figcraft_ui_egui::windows::guard(&mut self.fig, ctx, |fig| fig.background_tick(ctx));
         if let Some(workspace) = &mut self.workspace {
             let s = &self.fig.session;
@@ -354,17 +367,13 @@ impl eframe::App for WebShell {
             bridge.set_dirty(self.fig.session.docs.iter().any(|d| d.is_dirty()));
         }
         self.fig.close_path(ctx);
+        self.update_leave_warning();
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        // Pointer and key events sent over the control channel (`ui.input`), for the frame about
-        // to draw: the batch is applied by this frame and acknowledged once it is presented, as on
-        // the desktop (`apps/figcraft/src/main.rs`). Without this hook the batch sat in its queue
-        // and its promise never settled.
-        self.fig.before_input(ctx);
-        let events = figcraft_ui_egui::windows::take_input(&mut self.fig, raw_input.viewport_id);
-        raw_input.events.extend(events);
-        crate::pasted::begin_frame(&mut self.fig, raw_input, ctx);
+        crate::pasted::arrived(raw_input, ctx);
+        self.fig.prepare_raw_input(ctx, raw_input);
+        crate::pasted::begin_frame(&mut self.fig, raw_input);
         // A pen's pressure from the page's pointer events, which egui's events don't carry (crate::pen).
         self.fig.canvas.set_pen_pressure(crate::pen::take());
     }
@@ -388,6 +397,8 @@ impl eframe::App for WebShell {
         if crate::local_fonts::take_loaded() {
             self.fig.run("text.refit", serde_json::json!({}));
         }
+        // Visible edits (and font refits) happen after logic.
+        self.update_leave_warning();
     }
 }
 
@@ -402,6 +413,7 @@ struct WebServices {
     ctx: egui::Context,
     /// The host bridge in host mode: files are handed over instead of downloaded ([`crate::host`]).
     host: Option<crate::host::Bridge>,
+    saves: crate::standalone_saves::Saves,
     /// The shortcuts the storage holds as far as this page knows: only a change here is written.
     shortcuts: crate::kept::KeptShortcuts,
     /// The timer music the storage holds as far as this page knows: only a change here is written.
@@ -468,12 +480,21 @@ impl Services for WebServices {
     /// ([`crate::host`]).
     fn deliver_document(&mut self, name: &str, bytes: &[u8], file: FileSnapshot, save_as: bool) -> Delivery {
         if crate::api::capture(name, bytes) {
-            return Delivery::Saved;
+            return if self.host.is_some() { Delivery::Saved } else { Delivery::Downloaded };
         }
         if let Some(bridge) = &self.host {
             return bridge.post_document(name, bytes, file, save_as, now_ms(), &self.ctx);
         }
-        if self.download(name, bytes) { Delivery::Saved } else { Delivery::Refused }
+        self.saves.start(name, bytes, file, save_as, self.ctx.clone())
+    }
+    fn standalone_browser_saves(&self) -> bool {
+        self.host.is_none()
+    }
+    fn browser_file(&self, doc: u64) -> Option<String> {
+        self.saves.name(doc)
+    }
+    fn browser_save_pending(&self, doc: u64) -> bool {
+        self.saves.pending_for(doc)
     }
     fn host_file(&self, doc: u64) -> Option<String> {
         self.host.as_ref()?.host_file(doc)
@@ -718,7 +739,7 @@ impl Drop for PickerClosed {
     }
 }
 
-fn download(name: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue> {
+pub(crate) fn download(name: &str, bytes: &[u8]) -> Result<(), wasm_bindgen::JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;
     let body = document.body().ok_or("no body")?;

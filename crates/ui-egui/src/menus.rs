@@ -301,7 +301,7 @@ pub fn invoke(app: &mut FigApp, id: &str) {
             let native_cut_only = id == "edit.cut" && !app.control_synthetic && !partial && !ids.is_empty() && plain.is_none() && svg.is_none();
             let ran = app.run(id, json!({}));
             if native_cut_only && ran.is_some() {
-                app.toast(tr("Cut to FigCraft’s clipboard. This selection could not be exported as SVG."));
+                app.toast(tr("Cut to Aha Thread’s clipboard. This selection could not be exported as SVG."));
             }
             // A partial copy put temporary layers on the engine clipboard; mirror their SVG.
             let refused = partial && ran.is_none();
@@ -552,9 +552,21 @@ pub fn available(id: &str) -> bool {
 }
 
 /// Commands this platform can't run, left out of its menus: the browser can neither start another
-/// app nor see the file it saves, has no video encoder, and has no Agent tab to draw a vector with.
+/// app nor see the file it saves, has no video encoder, and has no Agent tab to draw a vector with. The web edition is an
+/// independent fork that Aha Store updates: no page of the original project, no update check and no online sharing.
 fn platform_hides(id: &str) -> bool {
-    cfg!(target_arch = "wasm32") && matches!(id, "image.editInPhotoCraft" | "motion.export" | "vector.generate")
+    cfg!(target_arch = "wasm32")
+        && matches!(
+            id,
+            "image.editInPhotoCraft"
+                | "motion.export"
+                | "vector.generate"
+                | "window.new"
+                | "help.page"
+                | "help.checkForUpdates"
+                | "app.checkForUpdates"
+        )
+        || !figcraft_engine::live::ONLINE && id.starts_with("collab.")
 }
 
 /// Whether this build runs plugins. The browser version has no plugin runtime (#2720): its main

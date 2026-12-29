@@ -49,7 +49,11 @@
 //! prototypes as links. Not in host mode, where the host sends the files.
 
 #[cfg(target_arch = "wasm32")]
+mod aha_handoff;
+#[cfg(target_arch = "wasm32")]
 mod api;
+#[cfg(any(target_arch = "wasm32", test))]
+mod browser_write_queue;
 #[cfg(test)]
 mod embed_entry_tests;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -88,6 +92,8 @@ mod recovery_tests;
 mod saved_files;
 #[cfg(target_arch = "wasm32")]
 mod sound;
+#[cfg(target_arch = "wasm32")]
+mod standalone_saves;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(any(target_arch = "wasm32", test))]

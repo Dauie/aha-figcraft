@@ -36,6 +36,15 @@ impl Ui {
         self.frame_output(events);
     }
 
+    /// `events` all in one slow frame, handed over as the shells do, then the frames that follow it.
+    pub(crate) fn burst(&mut self, events: Vec<Event>) {
+        let mut raw = RawInput { events, ..Default::default() };
+        for _ in 0..12 {
+            self.app.hand_over_keys(&self.ctx, &mut raw);
+            self.frame(std::mem::take(&mut raw.events));
+        }
+    }
+
     /// [`Self::frame`], returning what egui output (the AccessKit tree when it's enabled).
     pub(crate) fn frame_output(&mut self, events: Vec<Event>) -> egui::FullOutput {
         self.time += 1.0 / 60.0;

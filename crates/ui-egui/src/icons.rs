@@ -342,7 +342,7 @@ pub fn button(ui: &mut egui::Ui, icon: Icon, size: f32, active: bool, tooltip: &
 /// for boards.
 pub fn file_mark(kind: figcraft_doc::FileKind) -> Icon {
     match kind {
-        figcraft_doc::FileKind::Design => Icon::PenNib,
+        figcraft_doc::FileKind::Design => Icon::Logo,
         figcraft_doc::FileKind::Board => Icon::Board,
     }
 }

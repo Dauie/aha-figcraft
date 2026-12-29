@@ -24,7 +24,7 @@ impl CallFailure {
         let legacy = message
             .strip_prefix("timeout: no reply in ")
             .and_then(|rest| rest.split_once("s — the command may still be running and may still apply,").map(|(seconds, _)| seconds));
-        if running.or(legacy).is_some_and(|seconds| seconds.parse::<u64>().is_ok()) || message == "the FigCraft window closed before answering" {
+        if running.or(legacy).is_some_and(|seconds| seconds.parse::<u64>().is_ok()) || message == "the Aha Thread window closed before answering" {
             Self::OutcomeUnknown(message)
         } else {
             Self::Failed(message)

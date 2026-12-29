@@ -1441,7 +1441,7 @@ fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     title(ui, w, tr("This file"));
     let m = doc.published.as_ref().map(|p| &p.manifest);
     // A file on a server publishes its library there (a live file doesn't keep a local one).
-    let server = app.session.server_link();
+    let server = app.session.server_link().filter(|_| figcraft_engine::live::ONLINE);
     let on_server = server.as_deref().and_then(|l| match app.session.libraries.cached(l) {
         Some(Ok(lib)) => Some(lib.manifest.version),
         _ => None,
@@ -1574,7 +1574,7 @@ fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     ui.add_space(12.0);
     match &server {
         Some(link) => usage(app, ui, w, link),
-        None if app.session.live.can_host() => {
+        None if figcraft_engine::live::ONLINE && app.session.live.can_host() => {
             hint(
                 ui,
                 tr(
@@ -2084,8 +2084,14 @@ fn compare_row(ui: &mut Ui, w: f32, cells: [&str; 3], head: bool) -> egui::Respo
 fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     let t = Tokens::get(ui.ctx());
     title(ui, w, tr("Libraries in this file"));
+    let online = figcraft_engine::live::ONLINE;
     if doc.libraries.enabled.is_empty() {
-        hint(ui, tr("No libraries yet. Add a .figcraft file that was published as a library, or paste a team library's link."));
+        let note = if online {
+            tr("No libraries yet. Add a .figcraft file that was published as a library, or paste a team library's link.")
+        } else {
+            tr("No libraries yet. Add a .figcraft file that was published as a library.")
+        };
+        hint(ui, note);
     }
     let (mut remove, mut swap) = (None, None);
     let swappable = doc.libraries.enabled.len() > 1;
@@ -2164,7 +2170,7 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
         }
     }
     // A file names its team libraries' servers: they are contacted only once you say so (#1097).
-    let unchecked = doc.libraries.enabled.iter().any(|l| is_server_link(&l.path) && !app.session.library_allowed(&l.path));
+    let unchecked = online && doc.libraries.enabled.iter().any(|l| is_server_link(&l.path) && !app.session.library_allowed(&l.path));
     if unchecked {
         hint(ui, tr("This file uses team libraries on servers you haven't used here. They aren't contacted until you check them."));
         start_row(ui, |ui| {
@@ -2178,14 +2184,16 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     start_row(ui, |ui| {
         add = crate::widgets::button(ui, tr("Add library file…"), false, true).clicked();
     });
-    ui.add_space(4.0);
-    let pasted = start_row(ui, |ui| {
-        crate::widgets::text_field(ui, Id::unique("asset_add_link"), "", w - PAD * 2.0, tr("Paste a team library link (a view link)"))
-    });
-    if let Some(link) = pasted.map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
-        && !crate::menus::dev_mode_refuses(app, ADD)
-    {
-        app.run_background(&ui.ctx().clone(), ADD, json!({"path": link}), Box::new(|app, _, r| added(app, &r)));
+    if online {
+        ui.add_space(4.0);
+        let pasted = start_row(ui, |ui| {
+            crate::widgets::text_field(ui, Id::unique("asset_add_link"), "", w - PAD * 2.0, tr("Paste a team library link (a view link)"))
+        });
+        if let Some(link) = pasted.map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
+            && !crate::menus::dev_mode_refuses(app, ADD)
+        {
+            app.run_background(&ui.ctx().clone(), ADD, json!({"path": link}), Box::new(|app, _, r| added(app, &r)));
+        }
     }
     if app.session.waiting_for(ADD) {
         hint(ui, tr("Fetching from the server…"));

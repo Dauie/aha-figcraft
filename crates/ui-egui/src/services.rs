@@ -44,8 +44,7 @@ pub trait Services {
     fn pick_save(&mut self, _title: &str, _name: &str, _exts: &[&str]) -> DialogFuture {
         Box::pin(std::future::ready(None))
     }
-    /// The platform saves files by handing them over as downloads (the browser), not through
-    /// save dialogs.
+    /// The platform handles document bytes and exports (the browser), rather than native paths.
     fn downloads(&self) -> bool {
         false
     }
@@ -53,14 +52,25 @@ pub trait Services {
     fn download(&mut self, _name: &str, _bytes: &[u8]) -> bool {
         false
     }
-    /// Hand a document's own file over (Save and Save As where the platform saves by downloads),
-    /// as [`download`](Self::download) does. `save_as` asks the host for a new file even if the name matches.
-    /// `file` is the document as handed over, for a platform
-    /// whose host says only later whether it stored the file ([`Delivery::Pending`]); it then
+    /// Deliver a document's own file (Save and Save As). The default is an unconfirmed download.
+    /// `save_as` asks for a new file even if the name matches. `file` is the snapshot a platform
+    /// may confirm later ([`Delivery::Pending`]); it then
     /// calls [`FigApp::document_stored`](crate::FigApp::document_stored) with it, or
     /// [`FigApp::document_not_stored`](crate::FigApp::document_not_stored).
     fn deliver_document(&mut self, name: &str, bytes: &[u8], _file: FileSnapshot, _save_as: bool) -> Delivery {
-        if self.download(name, bytes) { Delivery::Saved } else { Delivery::Refused }
+        if self.download(name, bytes) { Delivery::Downloaded } else { Delivery::Refused }
+    }
+    /// Whether the standalone browser owns Save and the confirm-before-close flow.
+    fn standalone_browser_saves(&self) -> bool {
+        false
+    }
+    /// A standalone tab's reusable picker name, separate from a host's programmatic file.
+    fn browser_file(&self, _doc: u64) -> Option<String> {
+        None
+    }
+    /// A standalone browser write not yet applied, including one waiting on the picker.
+    fn browser_save_pending(&self, _doc: u64) -> bool {
+        false
     }
     /// The document file a host page opened as the tab `doc` (a document uid), where the app runs
     /// inside one (the browser's host mode): a Save of that document keeps this name instead of
@@ -220,6 +230,8 @@ pub enum Delivery {
     /// The file is on its way to a host that answers once it stored it or couldn't: the document
     /// keeps its unsaved changes until then.
     Pending,
+    /// The browser took a download; it has not confirmed a file was written.
+    Downloaded,
     /// Nothing was delivered.
     Refused,
 }
@@ -339,7 +351,7 @@ pub(crate) fn hidden_in_sandbox(path: &std::path::Path, stub_folders: &[&std::pa
 /// Flatpak can see (the ones its manifests grant).
 pub(crate) fn sandbox_unreadable(name: &str) -> String {
     i18n::trf(
-        "Couldn't read {name}: FigCraft can't see the folder it's in. Save or move it to Pictures, Documents or Downloads and try again.",
+        "Couldn't read {name}: Aha Thread can't see the folder it's in. Save or move it to Pictures, Documents or Downloads and try again.",
         &[("name", &name)],
     )
 }
@@ -352,13 +364,13 @@ pub(crate) fn in_flatpak() -> bool {
 /// Why a document handed to a page hosting the browser build counts as not saved when the page
 /// never answered: it waited `ms` milliseconds (shown in seconds to a tenth: "1.5 seconds").
 pub fn save_unconfirmed(ms: u64) -> String {
-    i18n::trn_decimal("the page hosting FigCraft didn't confirm it within {n} seconds", ms as f64 / 1000.0, 1, &[])
+    i18n::trn_decimal("the page hosting Aha Thread didn't confirm it within {n} seconds", ms as f64 / 1000.0, 1, &[])
 }
 
 /// Why a document handed to a page hosting the browser build counts as not saved when the page
 /// sent another file to open before answering.
 pub fn save_forgotten_on_open() -> String {
-    i18n::tr("the page hosting FigCraft opened another file before confirming it").to_string()
+    i18n::tr("the page hosting Aha Thread opened another file before confirming it").to_string()
 }
 
 /// What the page says once the browser build stopped on an internal error (in the browser a panic
@@ -372,7 +384,7 @@ pub fn browser_stopped(unsaved: usize, kept: Option<usize>) -> String {
         Some(0) => i18n::tr("Your unsaved files were too large for the browser to keep."),
         Some(_) => i18n::tr("Reload the page to get back the unsaved files the browser had room for."),
     };
-    format!("{} {next}", i18n::tr("FigCraft stopped because of an internal error."))
+    format!("{} {next}", i18n::tr("Aha Thread stopped because of an internal error."))
 }
 
 /// The largest file read in the browser: wasm has at most 4 GiB of memory, and a file's contents

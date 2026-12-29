@@ -194,6 +194,49 @@ fn enter_edits_a_focused_field_up_steps_it_and_tab_commits_and_moves_on() {
 }
 
 #[test]
+fn native_tab_return_and_end_reach_the_real_properties_and_toolbar() {
+    let native_tap = |u: &mut Ui, key| {
+        let mut raw = egui::RawInput {
+            events: [true, false].map(|pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }).into(),
+            ..Default::default()
+        };
+        u.app.hand_over_keys(&u.ctx, &mut raw);
+        assert!(
+            raw.events.iter().any(|event| matches!(event, Event::Key { key: got, pressed: true, .. } if *got == key)),
+            "{key:?} did not reach its host frame"
+        );
+        u.frame_raw(raw);
+    };
+
+    let (mut u, a, _) = setup();
+    f6(&mut u, false);
+    assert_eq!(region(&u), Region::Properties);
+    for _ in 0..100 {
+        if name(&u) == "Width" {
+            break;
+        }
+        native_tap(&mut u, Key::Tab);
+    }
+    assert_eq!(name(&u), "Width");
+    native_tap(&mut u, Key::Enter);
+    u.frame(vec![]); // The number editor draws in the following pass.
+    assert!(crate::a11y::field_focused(&u.ctx), "Return begins editing Width");
+    assert_eq!(u.app.session.selection(), vec![a]);
+
+    let (mut u, ..) = setup();
+    f6(&mut u, true);
+    f6(&mut u, true);
+    assert_eq!((region(&u), name(&u)), (Region::Toolbar, "Move".to_string()));
+    let first = u.ctx.memory(|m| m.focused()).expect("Move has keyboard focus");
+    native_tap(&mut u, Key::End);
+    assert_eq!(region(&u), Region::Toolbar);
+    let last = u.ctx.memory(|m| m.focused()).expect("the toolbar keeps keyboard focus");
+    assert_ne!(last, first, "End advances to the end instead of leaving focus on Move");
+    native_tap(&mut u, Key::End);
+    assert_eq!(u.ctx.memory(|m| m.focused()), Some(last), "the end of the toolbar is stable");
+}
+
+#[test]
 fn arrows_and_enter_pick_a_toolbar_tool() {
     let (mut u, ..) = setup();
     f6(&mut u, true);

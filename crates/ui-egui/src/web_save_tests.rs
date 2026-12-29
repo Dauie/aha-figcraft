@@ -31,8 +31,8 @@ fn save_downloads_the_figcraft_file() {
     let mut reopened = Session::new();
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     reopened.execute("file.open", &json!({"data": data, "name": name})).unwrap();
-    assert!(!app.session.ds().unwrap().is_dirty());
-    assert_eq!(toast(&app), "Saved Untitled.figcraft");
+    assert!(app.session.ds().unwrap().is_dirty(), "the browser has not confirmed that the download was stored");
+    assert_eq!(toast(&app), "", "an unconfirmed handoff shows no success message");
 }
 
 #[test]

@@ -587,6 +587,11 @@ impl DocState {
         self
     }
 
+    /// A different browser document overwrote the file holding this baseline.
+    pub fn browser_file_replaced(&mut self) {
+        self.versions_changed = true;
+    }
+
     pub fn mark_saved(&mut self) {
         self.saved_doc = self.doc.clone();
         self.versions_changed = false;

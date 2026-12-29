@@ -777,7 +777,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("app.preferences", "Preferences", "{}", false, |s, _| ui(s, "dialog.preferences")),
         spec!("app.actions", "Actions", "{}", false, |s, _| ui(s, "palette.actions")),
         spec!("help.shortcuts", "Keyboard shortcuts", "{}", false, |s, _| ui(s, "panel.shortcuts")),
-        spec!("help.about", "About FigCraft", "{}", false, |s, _| ui(s, "dialog.about")),
+        spec!("help.about", "About Aha Thread", "{}", false, |s, _| ui(s, "dialog.about")),
         spec!("help.page", "Help page", "{}", false, |s, _| ui(s, "open.help")),
         spec!(
             "help.gettingStarted",
@@ -1100,7 +1100,7 @@ mod start_on_home_tests {
     fn the_accent_colour_takes_presets_and_hex_and_persists() {
         let mut s = Session::new();
         let read = s.execute("pref.accentColor", &json!({})).unwrap();
-        assert_eq!((read["color"].as_str(), read["preset"].as_str()), (Some(crate::DEFAULT_ACCENT), Some("green")), "the built-in green");
+        assert_eq!((read["color"].as_str(), read["preset"].as_str()), (Some("#2563EB"), None), "Thread blue is separate from the presets");
         assert!(!s.prefs_unsaved, "reading it leaves nothing to save");
         assert_eq!(s.execute("pref.accentColor", &json!({"color": "Blue"})).unwrap()["preset"], "blue");
         assert!(s.prefs_unsaved, "a change is kept at once");
@@ -1121,8 +1121,14 @@ mod start_on_home_tests {
             assert!(s.execute("pref.accentColor", &json!({"color": junk})).is_err(), "{junk} is refused");
         }
         assert!(s.prefs.accent == blue && !s.prefs_unsaved, "a refused colour leaves nothing to save");
-        // Back to the built-in green: nothing is saved for it, and older settings files read as it.
-        s.execute("pref.accentColor", &json!({"color": "default"})).unwrap();
+        // Green is still a preset, and an explicit green remains saved.
+        let green = s.execute("pref.accentColor", &json!({"color": "Green"})).unwrap();
+        assert_eq!((green["color"].as_str(), green["preset"].as_str()), (Some("#02DA96"), Some("green")));
+        assert_eq!(s.prefs.accent, "#02DA96");
+        // Back to Thread blue: nothing is saved for it, and older settings files read as it.
+        s.prefs_unsaved = false;
+        let reset = s.execute("pref.accentColor", &json!({"color": "default"})).unwrap();
+        assert_eq!(reset, read);
         assert!(s.prefs_unsaved, "the reset is kept at once too");
         assert!(s.prefs.accent.is_empty() && serde_json::to_value(&s.prefs).unwrap().get("accent").is_none());
         for (saved, want) in [(json!("#0D99FF"), "#0D99FF"), (json!("nonsense"), ""), (json!(7), ""), (json!(null), "")] {

@@ -136,6 +136,10 @@ pub fn pending_opens(app: &mut FigApp, ctx: &egui::Context) {
     if !app.ui.fig_import_retries.is_empty() {
         return;
     }
+    if app.ui.pending_opens.iter().any(|file| file.command == "file.open") && app.browser_write_pending() {
+        // The browser wakes the UI when Save settles. Keep the picked/dropped files queued.
+        return;
+    }
     let reading = read_contents(app, ctx);
     if app.ui.pending_opens.is_empty() {
         app.ui.pending_open_frames = 0;

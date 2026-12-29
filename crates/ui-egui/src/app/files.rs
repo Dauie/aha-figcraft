@@ -40,9 +40,9 @@ impl FigApp {
         });
     }
 
-    /// Save by handing the file over as a download. `keep`: the name a Save of a host-opened
-    /// document keeps; `None` is a Save As, under the document's own name. A host that confirms
-    /// what it stores leaves the file unsaved until it answers ([`Delivery::Pending`]).
+    /// Deliver the document's file to the platform. `keep` is the owned file's name; `None`
+    /// asks for a destination and suggests the document's own name. A platform that confirms
+    /// the write later leaves the file unsaved until it answers ([`Delivery::Pending`]).
     ///
     /// The result is the save's own (`file.saveAs`'s, without the file's `data`) under the name it
     /// was handed over as, with `saved` and, while the host has yet to confirm it, `pending`. The
@@ -71,6 +71,7 @@ impl FigApp {
                 self.toast(i18n::trf("Saving {name}…", &[("name", &name)]));
                 r["pending"] = json!(true);
             }
+            Delivery::Downloaded => {}
             Delivery::Refused => return Err(format!("{name} wasn't saved: it couldn't be handed over")),
         }
         Ok(r)
@@ -115,13 +116,25 @@ impl FigApp {
         delivery
     }
 
-    /// The host stored the document file handed over as `file` under `name`
+    /// The writer stored the document file handed over as `file` under `name`
     /// ([`Delivery::Pending`]): the document is saved as of then, and edits made since stay
     /// unsaved. Nothing changes for a tab closed, saved or reverted meanwhile.
-    pub fn document_stored(&mut self, name: &str, file: FileSnapshot) {
+    pub fn document_stored(&mut self, name: &str, file: FileSnapshot) -> bool {
         let result = file.with_font_warning(json!({"name": name}));
-        if file.delivered(&mut self.session) {
+        let stored = file.delivered(&mut self.session);
+        if stored {
             dialogs::file_saved(self, &result);
+        }
+        stored
+    }
+
+    /// A standalone save did not establish a baseline: never close the tab on its behalf.
+    pub fn browser_save_unconfirmed(&mut self, uid: u64) {
+        if self.ui.close_tab == Some(windows::TabClose::AfterSaveAs(uid)) {
+            self.ui.close_tab = None;
+        }
+        if self.ui.close_after_save_as == Some(uid) {
+            self.ui.close_after_save_as = None;
         }
     }
 
@@ -154,7 +167,11 @@ impl FigApp {
 
     pub fn save(&mut self) {
         // A branch tab saves its main file.
-        if self.has_native_path() {
+        if self.services.standalone_browser_saves() {
+            let at = figcraft_engine::branches::file_tab(&self.session);
+            let name = self.session.docs.get(at).and_then(|d| self.services.browser_file(d.uid));
+            let _ = self.save_download(name.as_deref());
+        } else if self.has_native_path() {
             if let Some(r) = self.run("file.save", json!({})) {
                 self.toast_saved(&r);
             }
@@ -166,10 +183,37 @@ impl FigApp {
         }
     }
 
+    pub(crate) fn browser_write_pending(&self) -> bool {
+        self.session.docs.iter().any(|doc| self.services.browser_save_pending(doc.uid))
+    }
+
+    pub(super) fn hold_new_or_open_for_browser_save(&mut self) -> bool {
+        if self.browser_write_pending() {
+            self.toast(i18n::tr(windows::BROWSER_SAVE_PENDING));
+            return true;
+        }
+        false
+    }
+
     pub fn open_dialog(&mut self) {
+        if self.hold_new_or_open_for_browser_save() {
+            return;
+        }
         // Opening needs no file in front: it goes ahead even if that file closed meanwhile.
         self.pick_file(i18n::tr("Open"), &super::open_extensions(), false, |app, file| {
-            if app.run_user("file.open", file).is_some() {
+            if app.browser_write_pending() {
+                // The picker was already open when Save began. Keep its answer in the same
+                // queue as dropped files instead of asking for the file a second time.
+                let label = file["name"].as_str().unwrap_or_default().to_owned();
+                app.ui.pending_opens.push(crate::pending_open::PendingOpen {
+                    label,
+                    params: file,
+                    command: "file.open",
+                    target: None,
+                    read: None,
+                    opened: None,
+                });
+            } else if app.run_user("file.open", file).is_some() {
                 app.ui.home = false;
             }
         });
