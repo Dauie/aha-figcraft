@@ -490,7 +490,9 @@ fn home_hides_the_join_field_when_live_sessions_are_unavailable() {
     let mut draw = |online| {
         let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1160.0, 850.0))), ..Default::default() };
         let app = &mut h.app;
-        flat(&h.ctx.run_ui(input, |ui| recents(app, ui, &Tokens::light(), online)).shapes)
+        let mut out = h.ctx.run_ui(input, |ui| recents(app, ui, &Tokens::light(), online));
+        out.textures_delta.clear();
+        flat(&out.shapes)
     };
     let offline = draw(false);
     for label in ["Join with a code", "Code or invite link", "Join"] {

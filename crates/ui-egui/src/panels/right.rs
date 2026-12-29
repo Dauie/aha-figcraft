@@ -183,7 +183,9 @@ fn the_offline_top_button_opens_export_without_sharing() {
     let mut frame = |app: &mut FigApp, events| {
         time += 1.0 / 60.0;
         let input = egui::RawInput { screen_rect: Some(screen), time: Some(time), events, ..Default::default() };
-        flat(&ctx.run_ui(input, |ui| share_button_for(app, ui, anchor, false)).shapes)
+        let mut out = ctx.run_ui(input, |ui| share_button_for(app, ui, anchor, false));
+        out.textures_delta.clear();
+        flat(&out.shapes)
     };
     let click = |at, pressed| {
         vec![
