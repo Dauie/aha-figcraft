@@ -529,7 +529,7 @@ fn the_home_screen_makes_boards_and_marks_files_by_kind() {
     click(&mut u, text_center(&shapes, "New board"));
     assert_eq!(u.app.session.doc().unwrap().kind, FileKind::Board);
     assert_eq!(crate::icons::file_mark(FileKind::Board), crate::icons::Icon::Board);
-    assert_eq!(crate::icons::file_mark(FileKind::Design), crate::icons::Icon::PenNib);
+    assert_eq!(crate::icons::file_mark(FileKind::Design), crate::icons::Icon::Logo);
 }
 
 #[test]

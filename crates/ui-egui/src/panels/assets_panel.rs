@@ -2164,7 +2164,8 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
         }
     }
     // A file names its team libraries' servers: they are contacted only once you say so (#1097).
-    let unchecked = doc.libraries.enabled.iter().any(|l| is_server_link(&l.path) && !app.session.library_allowed(&l.path));
+    let online = figcraft_engine::live::ONLINE;
+    let unchecked = online && doc.libraries.enabled.iter().any(|l| is_server_link(&l.path) && !app.session.library_allowed(&l.path));
     if unchecked {
         hint(ui, tr("This file uses team libraries on servers you haven't used here. They aren't contacted until you check them."));
         start_row(ui, |ui| {
@@ -2178,14 +2179,16 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     start_row(ui, |ui| {
         add = crate::widgets::button(ui, tr("Add library file…"), false, true).clicked();
     });
-    ui.add_space(4.0);
-    let pasted = start_row(ui, |ui| {
-        crate::widgets::text_field(ui, Id::unique("asset_add_link"), "", w - PAD * 2.0, tr("Paste a team library link (a view link)"))
-    });
-    if let Some(link) = pasted.map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
-        && !crate::menus::dev_mode_refuses(app, ADD)
-    {
-        app.run_background(&ui.ctx().clone(), ADD, json!({"path": link}), Box::new(|app, _, r| added(app, &r)));
+    if online {
+        ui.add_space(4.0);
+        let pasted = start_row(ui, |ui| {
+            crate::widgets::text_field(ui, Id::unique("asset_add_link"), "", w - PAD * 2.0, tr("Paste a team library link (a view link)"))
+        });
+        if let Some(link) = pasted.map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
+            && !crate::menus::dev_mode_refuses(app, ADD)
+        {
+            app.run_background(&ui.ctx().clone(), ADD, json!({"path": link}), Box::new(|app, _, r| added(app, &r)));
+        }
     }
     if app.session.waiting_for(ADD) {
         hint(ui, tr("Fetching from the server…"));

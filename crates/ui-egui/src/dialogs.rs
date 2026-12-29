@@ -183,7 +183,7 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
         crate::theme::paint_app_icon(ui, r);
         ui.vertical(|ui| {
             let (wordmark, _) = ui.allocate_exact_size(vec2(130.0, 23.0), Sense::hover());
-            crate::theme::paint_wordmark(ui.painter(), egui::pos2(wordmark.min.x, wordmark.center().y), 18.0, t);
+            crate::theme::paint_wordmark(ui.painter(), egui::pos2(wordmark.min.x, wordmark.center().y), egui::Align2::LEFT_CENTER, 18.0, t);
             let version = crate::channel::version();
             ui.label(RichText::new(trf("Version {version}", &[("version", &version)])).color(t.text_secondary));
             // Which channel this is, and where to report a problem with it: a Nightly is not the
@@ -609,7 +609,7 @@ fn agent_settings(app: &mut FigApp, ctx: &Context) {
 }
 
 /// Preferences ▸ Accent color: the interface's colour for selection, focus, active tools and
-/// primary buttons, and the foreground for Share and active tool buttons.
+/// primary buttons, and the foreground for Share (Export on web) and active tool buttons.
 fn accent_color(app: &mut FigApp, ui: &mut egui::Ui) {
     let saved = &app.session.prefs.accent;
     let current = if saved.is_empty() { figcraft_engine::DEFAULT_ACCENT.to_string() } else { saved.clone() };
@@ -651,7 +651,7 @@ fn accent_color(app: &mut FigApp, ui: &mut egui::Ui) {
         ui.ctx().request_repaint();
     }
     let t = Tokens::get(ui.ctx());
-    let label = tr("Share and tool color");
+    let label = if figcraft_engine::live::ONLINE { tr("Share and tool color") } else { tr("Export and tool color") };
     ui.horizontal_wrapped(|ui| {
         ui.label(label);
         let picked = theme_color_picker(ui, label, t.tool_foreground);

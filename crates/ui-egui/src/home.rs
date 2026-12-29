@@ -243,14 +243,8 @@ fn sidebar(app: &mut FigApp, ui: &mut Ui, t: &Tokens, left: Rect) {
     let rtl = widgets::rtl(ui);
     let icon = widgets::flip_rect(rtl, left, Rect::from_min_size(pos2(left.min.x + 12.0, y - 4.0), vec2(32.0, 32.0)));
     crate::theme::paint_app_icon(ui, icon);
-    let mark_x = if rtl {
-        let font = crate::theme::brand(16.0);
-        let width = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), t.text).size().x;
-        icon.min.x - 8.0 - width("Fig") - width("Craft")
-    } else {
-        left.min.x + 52.0
-    };
-    crate::theme::paint_wordmark(ui.painter(), pos2(mark_x, y + 12.0), 16.0, t);
+    let (mark_x, align) = if rtl { (icon.min.x - 8.0, Align2::RIGHT_CENTER) } else { (left.min.x + 52.0, Align2::LEFT_CENTER) };
+    crate::theme::paint_wordmark(ui.painter(), pos2(mark_x, y + 12.0), align, 16.0, t);
     y += 52.0;
     let search = Rect::from_min_size(pos2(left.min.x + 8.0, y), vec2(SIDEBAR - 16.0, widgets::FIELD_H));
     ui.scope_builder(egui::UiBuilder::new().max_rect(search), |ui| {
@@ -440,7 +434,7 @@ fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, t, tr("Recents"));
     let (mut new_file, mut new_board, mut open, mut restore) = (false, false, false, false);
     ui.with_layout(row_layout(ui).with_main_wrap(true), |ui| {
-        new_file = action_card(ui, t, Icon::PenNib, tr("New design file"), tr("Start from a blank canvas"));
+        new_file = action_card(ui, t, icons::file_mark(figcraft_doc::FileKind::Design), tr("New design file"), tr("Start from a blank canvas"));
         new_board = action_card(ui, t, Icon::Board, tr("New board"), tr("Sticky notes, shapes and connectors"));
         open = action_card(ui, t, Icon::Page, tr("Open file"), tr("Open .figcraft, .svg or images"));
         // This run started without the last one's windows and tabs.

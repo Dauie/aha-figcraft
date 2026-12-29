@@ -1,6 +1,6 @@
 //! Preferences ▸ Accent color (#1776), used the way a person does: a preset picked by its name, a
-//! hex colour typed in the field, something that isn't a colour refused, and Green back to the
-//! default.
+//! hex colour typed in the field, something that isn't a colour refused, and choosing Green
+//! without making it the default.
 
 use egui::{Event, Key, Modifiers, Shape};
 
@@ -163,8 +163,8 @@ fn the_accent_controls_fit_the_preferences_width() {
 fn the_accent_is_picked_typed_refused_and_reset_in_preferences() {
     let (mut h, _) = Harness::new();
     let shapes = preferences(&mut h);
-    assert!(accent(&h).is_empty(), "the built-in green to start with");
-    assert!(texts(&shapes).iter().any(|(t, _, _)| t == figcraft_engine::DEFAULT_ACCENT), "the field shows the green in force");
+    assert!(accent(&h).is_empty(), "the built-in blue to start with");
+    assert!(texts(&shapes).iter().any(|(t, _, _)| t == "#2563EB"), "the field shows the Thread blue in force");
 
     // A preset by its name.
     h.click(text_center(&shapes, "Blue"));
@@ -181,12 +181,16 @@ fn the_accent_is_picked_typed_refused_and_reset_in_preferences() {
     assert_eq!(accent(&h), "#C0FFEE", "what isn't a colour changes nothing");
     assert!(texts(&shapes).iter().any(|(t, _, _)| t == "#C0FFEE"), "the field shows the accent in force");
 
-    // Green: back to the default, which nothing is saved for (once the refusal's note, shown over
-    // the bottom of the window, is gone).
+    // Once the refusal's note has gone, Green remains a named preset, not the default.
     h.skip(crate::clock::TOAST_SECS + 1.0);
     let shapes = h.frames(3);
     h.click(text_center(&shapes, "Green"));
     h.frames(3);
+    assert_eq!(accent(&h), "#02DA96");
+    assert_eq!(crate::theme::Tokens::get(&h.ctx).accent, crate::theme::accent_color("#02DA96"));
+
+    // Typing the Thread blue again restores the default, which needs no saved value.
+    type_hex(&mut h, "#02DA96", "#2563EB");
     assert!(accent(&h).is_empty(), "the default is not saved");
     assert_eq!(crate::theme::Tokens::get(&h.ctx).accent, crate::theme::BRAND);
 }

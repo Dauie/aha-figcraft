@@ -793,13 +793,13 @@ fn people_menu(
     clicked
 }
 
-/// The Share button's popover: the live session (start, invite link, stop or leave) and export.
-pub fn share_popover(app: &mut FigApp, anchor: &egui::Response) {
+/// The top button's popover: export, and the live session when online sharing is enabled.
+pub(crate) fn share_popover(app: &mut FigApp, anchor: &egui::Response, online: bool) {
     menu_popup(anchor).width(300.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         let t = Tokens::get(ui.ctx());
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.set_max_width(300.0);
-        if figcraft_engine::live::ONLINE {
+        if online {
             // Menus lay out justified and don't wrap: the session's notes wrap, left-aligned, within
             // the popover's width.
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
