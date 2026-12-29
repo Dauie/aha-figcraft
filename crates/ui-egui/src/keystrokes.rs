@@ -144,10 +144,7 @@ fn acts(key: Key) -> bool {
 }
 
 fn moves(key: Key) -> bool {
-    matches!(
-        key,
-        Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Home | Key::End | Key::PageUp | Key::PageDown
-    )
+    matches!(key, Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Home | Key::End | Key::PageUp | Key::PageDown)
 }
 
 fn is_press(event: &Event) -> bool {
@@ -194,7 +191,8 @@ fn begin(events: &[Event], from: usize, at: usize) -> usize {
         }
     }
     let click = step(&events[at]) == Some(Step::Click);
-    while start > from && (matches!(events[start - 1], Event::ModifiersChanged(_)) || (click && matches!(events[start - 1], Event::PointerMoved(_)))) {
+    while start > from && (matches!(events[start - 1], Event::ModifiersChanged(_)) || (click && matches!(events[start - 1], Event::PointerMoved(_))))
+    {
         start -= 1;
     }
     start
@@ -208,7 +206,10 @@ fn first_frame(events: &[Event], place: Place, mut typing: bool, mut field_may_o
     for (at, event) in events.iter().enumerate() {
         let Some(next) = step(event) else {
             // Within typing, letting Shift go right after Shift+Tab must not make it Tab.
-            if typing && matches!(event, Event::ModifiersChanged(_)) && last.is_some_and(|l| !matches!(step(&events[l]), Some(Step::Letter(_) | Step::Click))) {
+            if typing
+                && matches!(event, Event::ModifiersChanged(_))
+                && last.is_some_and(|l| !matches!(step(&events[l]), Some(Step::Letter(_) | Step::Click)))
+            {
                 return at;
             }
             continue;
@@ -217,16 +218,16 @@ fn first_frame(events: &[Event], place: Place, mut typing: bool, mut field_may_o
         // unless a pending focus change will take this leading space and the letters after it.
         let space = next == Step::Letter(" ");
         if space && place == Place::Keys && field_may_open && last.is_none_or(|l| step(&events[l]) != Some(Step::Letter(" "))) {
-            leading_space = events[at + 1..]
-                .iter()
-                .find(|event| step(event).is_some_and(|s| s != Step::Letter(" ")))
-                .is_some_and(text_payload);
+            leading_space = events[at + 1..].iter().find(|event| step(event).is_some_and(|s| s != Step::Letter(" "))).is_some_and(text_payload);
         }
         // In the ordinary handoff a paste payload may belong to the preceding Ctrl+V or Shift+Insert.
-        let paste_key = next == Step::Chord(Key::V)
-            || matches!(event, Event::Key { key: Key::Insert, pressed: true, modifiers, .. } if modifiers.shift);
+        let paste_key =
+            next == Step::Chord(Key::V) || matches!(event, Event::Key { key: Key::Insert, pressed: true, modifiers, .. } if modifiers.shift);
         let attached_paste = paste_key
-            && events[at + 1..].iter().find(|event| step(event).is_some()).is_some_and(|event| matches!(event, Event::Paste(_) | Event::PasteImage(_)));
+            && events[at + 1..]
+                .iter()
+                .find(|event| step(event).is_some())
+                .is_some_and(|event| matches!(event, Event::Paste(_) | Event::PasteImage(_)));
         let text = text_payload(event) || (space && (place != Place::Keys || leading_space)) || attached_paste;
         if let Some(l) = last {
             let text_place = if leading_space { Place::Field } else { place };
@@ -301,8 +302,7 @@ impl Keystrokes {
             } || (pacing.left_field && place == Place::Field && !new_field && pacing.idle == 0);
             // A paste can come attached to a chord (Ctrl+V); inspect everything belonging to
             // this step, not just the key that announced it. A lone Space is not a backlog.
-            let text = waiting[first..count].iter().any(text_payload)
-                || (next == Step::Letter(" ") && waiting[count..].iter().any(text_payload));
+            let text = waiting[first..count].iter().any(text_payload) || (next == Step::Letter(" ") && waiting[count..].iter().any(text_payload));
             let settling = new_field && pacing.last_text && pacing.idle == 0 && matches!(next, Step::Act(_));
             if settling || (opening && (text || pacing.text_handoff)) {
                 count = begin(waiting, 0, first);
@@ -326,7 +326,8 @@ impl Keystrokes {
                 clicked |= step == Step::Click;
                 field_may_open |= matches!(step, Step::Click | Step::Act(Key::Tab));
             }
-            let delivered_text = delivered.iter().any(|event| text_payload(event) || (place != Place::Keys && step(event) == Some(Step::Letter(" "))));
+            let delivered_text =
+                delivered.iter().any(|event| text_payload(event) || (place != Place::Keys && step(event) == Some(Step::Letter(" "))));
             self.pacing = Some(Pacing {
                 opening,
                 left_field,
@@ -415,7 +416,8 @@ impl Keystrokes {
             return;
         }
         let pass = ctx.cumulative_pass_nr();
-        let given_back = self.handed.as_ref().filter(|(at, handed)| *at == pass && raw.events.starts_with(handed)).map_or(0, |(_, handed)| handed.len());
+        let given_back =
+            self.handed.as_ref().filter(|(at, handed)| *at == pass && raw.events.starts_with(handed)).map_or(0, |(_, handed)| handed.len());
         self.take(raw, given_back);
         for (event, latin) in self.waiting.drain(..).zip(self.latin.drain(..)) {
             if let Event::Key { key, physical_key, pressed, .. } = &event {

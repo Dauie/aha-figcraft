@@ -210,7 +210,9 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
     }
     ui.add_space(8.0);
     ui.label(
-        RichText::new(tr("Dual-licensed MIT OR Apache-2.0. Upstream FigCraft by the ArtCraft team and community.")).color(t.text_secondary).font(regular(11.0)),
+        RichText::new(tr("Dual-licensed MIT OR Apache-2.0. Upstream FigCraft by the ArtCraft team and community."))
+            .color(t.text_secondary)
+            .font(regular(11.0)),
     );
 }
 

@@ -96,11 +96,14 @@ impl Saves {
                 }
                 Outcome::Failed(error) => {
                     app.browser_save_unconfirmed(uid);
-                    app.document_not_stored(&name, &match error {
-                        Error::IdentityUnknown => "The browser could not verify which file was chosen.".into(),
-                        Error::FileChanged => "The document's file changed. Please save again.".into(),
-                        Error::Browser(error) => error,
-                    });
+                    app.document_not_stored(
+                        &name,
+                        &match error {
+                            Error::IdentityUnknown => "The browser could not verify which file was chosen.".into(),
+                            Error::FileChanged => "The document's file changed. Please save again.".into(),
+                            Error::Browser(error) => error,
+                        },
+                    );
                 }
             }
         }

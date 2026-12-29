@@ -104,9 +104,15 @@ fn cancelling_a_browser_download_leaves_the_document_unsaved() {
         kept: std::rc::Rc<std::cell::RefCell<Option<String>>>,
     }
     impl Services for Picker {
-        fn downloads(&self) -> bool { true }
-        fn standalone_browser_saves(&self) -> bool { true }
-        fn browser_file(&self, _: u64) -> Option<String> { self.kept.borrow().clone() }
+        fn downloads(&self) -> bool {
+            true
+        }
+        fn standalone_browser_saves(&self) -> bool {
+            true
+        }
+        fn browser_file(&self, _: u64) -> Option<String> {
+            self.kept.borrow().clone()
+        }
         fn browser_save_pending(&self, doc: u64) -> bool {
             self.pending.borrow().iter().any(|(_, file, _)| file.uid() == doc)
         }
@@ -184,9 +190,15 @@ struct BrowserPicker {
 }
 
 impl Services for BrowserPicker {
-    fn downloads(&self) -> bool { true }
-    fn standalone_browser_saves(&self) -> bool { true }
-    fn browser_save_pending(&self, uid: u64) -> bool { self.writes.borrow().iter().any(|(_, file, _)| file.uid() == uid) }
+    fn downloads(&self) -> bool {
+        true
+    }
+    fn standalone_browser_saves(&self) -> bool {
+        true
+    }
+    fn browser_save_pending(&self, uid: u64) -> bool {
+        self.writes.borrow().iter().any(|(_, file, _)| file.uid() == uid)
+    }
     fn deliver_document(&mut self, name: &str, _: &[u8], file: figcraft_engine::cmd::file::FileSnapshot, save_as: bool) -> crate::Delivery {
         self.writes.borrow_mut().push((name.to_owned(), file, save_as));
         crate::Delivery::Pending

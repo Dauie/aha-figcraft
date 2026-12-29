@@ -201,7 +201,10 @@ fn native_tab_return_and_end_reach_the_real_properties_and_toolbar() {
             ..Default::default()
         };
         u.app.hand_over_keys(&u.ctx, &mut raw);
-        assert!(raw.events.iter().any(|event| matches!(event, Event::Key { key: got, pressed: true, .. } if *got == key)), "{key:?} did not reach its host frame");
+        assert!(
+            raw.events.iter().any(|event| matches!(event, Event::Key { key: got, pressed: true, .. } if *got == key)),
+            "{key:?} did not reach its host frame"
+        );
         u.frame_raw(raw);
     };
 

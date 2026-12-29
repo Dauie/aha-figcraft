@@ -673,8 +673,7 @@ pub fn people_bar(app: &mut FigApp, ui: &mut Ui, area: Rect) {
         (fill, text_on(fill))
     });
     let online = figcraft_engine::live::ONLINE;
-    let peers: Vec<(u32, String, Color32)> =
-        live.peers.values().filter(|_| online).map(|p| (p.client_id, p.name.clone(), color(&p.color))).collect();
+    let peers: Vec<(u32, String, Color32)> = live.peers.values().filter(|_| online).map(|p| (p.client_id, p.name.clone(), color(&p.color))).collect();
     let follow = live.follow;
     let (in_session, spotlighting) = (online && live.status == Status::Live, live.spotlighting);
     let can_remove = figcraft_engine::live::can_remove_people(&app.session);
@@ -826,7 +825,9 @@ pub(crate) fn share_popover(app: &mut FigApp, anchor: &egui::Response, online: b
                     (Status::Live, _) if share.as_ref().is_some_and(|s| s.via == Via::Online) => {
                         (trf("Sharing online · {people}", &[("people", &people_count(others))]), t.success)
                     }
-                    (Status::Live, _) if share.is_some() => (trf("Sharing on your network · {people}", &[("people", &people_count(others))]), t.success),
+                    (Status::Live, _) if share.is_some() => {
+                        (trf("Sharing on your network · {people}", &[("people", &people_count(others))]), t.success)
+                    }
                     (Status::Connecting, _) if share.is_some() => (tr("Starting to share…").to_string(), t.text_secondary),
                     (Status::Live, Some(Role::Host)) => (trf("Live · {people}", &[("people", &people_count(others))]), t.success),
                     (Status::Live, _) if published => (trf("Published · {people}", &[("people", &people_count(others))]), t.success),

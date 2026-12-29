@@ -22,8 +22,7 @@ pub(crate) const TOGGLE_NOTES: &[(&str, &str, &str)] = &[
 ];
 
 fn opens_document(id: &str, params: &Value) -> bool {
-    matches!(id, "file.open" | "file.reopenClosed")
-        || (id == "file.openRecent" && (params.get("path").is_some() || params.get("index").is_some()))
+    matches!(id, "file.open" | "file.reopenClosed") || (id == "file.openRecent" && (params.get("path").is_some() || params.get("index").is_some()))
 }
 
 impl FigApp {

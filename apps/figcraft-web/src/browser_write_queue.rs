@@ -58,7 +58,11 @@ pub enum Error {
 #[cfg(target_arch = "wasm32")]
 pub enum Outcome {
     /// `name` is the file actually written. `suggested_name` is only for a future picker.
-    File { name: String, suggested_name: Option<String>, displaced: Option<u64> },
+    File {
+        name: String,
+        suggested_name: Option<String>,
+        displaced: Option<u64>,
+    },
     Downloaded(String),
     Cancelled,
     Failed(Error),
@@ -118,7 +122,9 @@ impl<H: Clone + PartialEq, W: Clone> Ledger<H, W> {
     }
 
     fn reusable(&self, document: u64, name: &str) -> Option<H> {
-        self.files.iter().find(|file| file.owns(document, name) && file.writes.iter().all(|w| w.document == Some(document)))
+        self.files
+            .iter()
+            .find(|file| file.owns(document, name) && file.writes.iter().all(|w| w.document == Some(document)))
             .map(|file| file.handle.clone())
     }
 
@@ -144,7 +150,9 @@ impl<H: Clone + PartialEq, W: Clone> Ledger<H, W> {
         let target = if let Some((handle, compared)) = picked {
             let mut matching = None;
             for (i, file) in self.files.iter().enumerate() {
-                let same = if file.key == handle || file.handle == handle { Some(true) } else {
+                let same = if file.key == handle || file.handle == handle {
+                    Some(true)
+                } else {
                     compared.iter().find(|(key, _)| *key == file.key).and_then(|(_, same)| *same)
                 };
                 match same {
@@ -163,7 +171,9 @@ impl<H: Clone + PartialEq, W: Clone> Ledger<H, W> {
             }
             file.writes.push(Write { number, document, finished: finished.clone() });
             Some(file.key.clone())
-        } else { None };
+        } else {
+            None
+        };
         if let Some(document) = document {
             self.documents.insert(document, (number, finished));
         }
@@ -184,7 +194,9 @@ impl<H: Clone + PartialEq, W: Clone> Ledger<H, W> {
                         match (mode, download_baseline) {
                             (_, DownloadBaseline::Handoff) => file.owner = None,
                             (SaveMode::SaveAs, DownloadBaseline::KeepLastFile) => {
-                                if let Some(owner) = &mut file.owner { owner.reusable_name = None; }
+                                if let Some(owner) = &mut file.owner {
+                                    owner.reusable_name = None;
+                                }
                             }
                             (SaveMode::Save, DownloadBaseline::KeepLastFile) => {}
                         }
@@ -201,7 +213,9 @@ impl<H: Clone + PartialEq, W: Clone> Ledger<H, W> {
                 let previous = self.files[at].owner.take();
                 if let Some(d) = document {
                     for file in &mut self.files {
-                        if file.owner.as_ref().is_some_and(|o| o.document == d) { file.owner = None; }
+                        if file.owner.as_ref().is_some_and(|o| o.document == d) {
+                            file.owner = None;
+                        }
                     }
                     self.files[at].owner = Some(Owner { document: d, reusable_name });
                 }
@@ -238,8 +252,8 @@ fn written_names(intent: Intent, requested: String, chosen: String) -> (String, 
 #[cfg(target_arch = "wasm32")]
 mod browser {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
     use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
+    use std::{cell::RefCell, rc::Rc};
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::{JsFuture, future_to_promise};
 
@@ -257,7 +271,11 @@ mod browser {
 
     /// Submit at the user gesture, retaining the caller's exact ticket in the completion. The
     /// download callback reports handoff, not a confirmed filesystem write.
-    pub fn submit<T: 'static>(req: Request<T>, download: impl FnOnce(&str, &[u8]) -> Result<(), String> + 'static, done: impl FnOnce(T, Outcome) + 'static) {
+    pub fn submit<T: 'static>(
+        req: Request<T>,
+        download: impl FnOnce(&str, &[u8]) -> Result<(), String> + 'static,
+        done: impl FnOnce(T, Outcome) + 'static,
+    ) {
         let choice = Rc::new(RefCell::new(Choice::Cancel));
         let later = choice.clone();
         let before = REGISTERED.with_borrow(Promise::clone);
@@ -280,16 +298,22 @@ mod browser {
                 Choice::Cancel => (None, None, true),
             };
             let picked = if let Some(handle) = handle {
-                let others = LEDGER.with_borrow(|l| l.files.iter()
-                    .filter(|f| f.handle != handle && f.key != handle && (f.owner.is_some() || !f.writes.is_empty()))
-                    .map(|f| (f.key.clone(), f.handle.clone())).collect::<Vec<_>>());
+                let others = LEDGER.with_borrow(|l| {
+                    l.files
+                        .iter()
+                        .filter(|f| f.handle != handle && f.key != handle && (f.owner.is_some() || !f.writes.is_empty()))
+                        .map(|f| (f.key.clone(), f.handle.clone()))
+                        .collect::<Vec<_>>()
+                });
                 let mut compared = Vec::new();
                 for (key, other) in others {
                     let same = call(&other, "isSameEntry", Some(&handle)).await.ok().and_then(|v| v.as_bool());
                     compared.push((key, same));
                 }
                 Some((handle, compared))
-            } else { None };
+            } else {
+                None
+            };
             // A promise whose resolver is used after recording the terminal state and outcome.
             let mut settle = None;
             let finished = Promise::new(&mut |resolve, _| settle = Some(resolve));
@@ -310,14 +334,17 @@ mod browser {
             // Registration ends here. The detached task waits for the dependencies it just linked.
             wasm_bindgen_futures::spawn_local(async move {
                 let before = Array::new();
-                for write in &linked.prior { before.push(write); }
+                for write in &linked.prior {
+                    before.push(write);
+                }
                 let _ = JsFuture::from(Promise::all(&before)).await;
                 let (result, report) = if let Some(error) = identity_error {
                     (Finish::Unchanged, Outcome::Failed(error))
                 } else if cancelled {
                     (Finish::Unchanged, Outcome::Cancelled)
                 } else if let Some(handle) = handle {
-                    if let Some(error) = reuse.and_then(|d| LEDGER.with_borrow(|l| l.revalidate(linked.target.as_ref(), &handle, d, &req.name)).err()) {
+                    if let Some(error) = reuse.and_then(|d| LEDGER.with_borrow(|l| l.revalidate(linked.target.as_ref(), &handle, d, &req.name)).err())
+                    {
                         (Finish::Unchanged, Outcome::Failed(error))
                     } else {
                         match write_file(&handle, &req.bytes).await {
@@ -341,7 +368,9 @@ mod browser {
                     rest => rest,
                 };
                 done(req.ticket, outcome);
-                if let Some(resolve) = settle { let _ = resolve.call0(&JsValue::UNDEFINED); }
+                if let Some(resolve) = settle {
+                    let _ = resolve.call0(&JsValue::UNDEFINED);
+                }
             });
             Ok(JsValue::UNDEFINED)
         });
@@ -350,7 +379,9 @@ mod browser {
         // place and while transient user activation still lasts. Observe rejections immediately.
         let (pick, name, kind) = pick_request;
         choice.replace(kept.unwrap_or_else(|| {
-            if !pick { return Choice::Download; }
+            if !pick {
+                return Choice::Download;
+            }
             match open_dialog(&name, &kind) {
                 Ok(dialog) => Choice::Picker(JsFuture::from(dialog)),
                 Err(error) if aborted(&error) => Choice::Cancel,
