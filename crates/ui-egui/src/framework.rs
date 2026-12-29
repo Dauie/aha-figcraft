@@ -161,11 +161,17 @@ impl FigApp {
             .take_if(|old| old.viewport == raw.viewport_id)
             .filter(|old| self.applied_frame == Some(raw.viewport_id) && old.pass == pass && raw.events.starts_with(&old.prefix))
             .map(|old| raw.events.drain(old.start..old.prefix.len()).collect::<Vec<_>>());
-        // The canvas has its own text editor. An open edit does not own the keyboard while a
-        // panel control has egui focus; use the same ownership check as the shortcut handler.
-        let canvas_typing = !self.ui.home && !crate::a11y::field_focused(ctx) && self.session.ds().is_ok_and(|d| d.text_edit.is_some());
-        let place = if canvas_typing { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
-        self.keystrokes.hand_over(ctx, raw, place);
+        if raw.events.iter().any(|event| matches!(event, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_))) {
+            // Browser Copy/Cut write during the clipboard callback. Paste ownership in the
+            // web shell also belongs to this frame. Neither may wait behind a typing step.
+            self.keystrokes.hand_over_clipboard(ctx, raw);
+        } else {
+            // The canvas has its own text editor. An open edit does not own the keyboard while a
+            // panel control has egui focus; use the same ownership check as the shortcut handler.
+            let canvas_typing = !self.ui.home && !crate::a11y::field_focused(ctx) && self.session.ds().is_ok_and(|d| d.text_edit.is_some());
+            let place = if canvas_typing { crate::keystrokes::Place::Field } else { crate::keystrokes::Place::of(ctx) };
+            self.keystrokes.hand_over(ctx, raw, place);
+        }
         if let Some(events) = replay {
             self.append_control_batch(ctx, raw, events);
         }
