@@ -119,6 +119,30 @@ fn cmd_brackets_indent_lists_while_editing() {
 }
 
 #[test]
+fn clipboard_and_selection_batches_reach_the_app_in_one_frame() {
+    use egui::{PointerButton, RawInput};
+
+    let key = |pressed, modifiers| Event::Key { key: Key::ArrowRight, physical_key: Some(Key::ArrowRight), pressed, repeat: false, modifiers };
+    let at = egui::pos2(480.0, 240.0);
+    let button = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let clipboard = vec![
+        Event::Text("a".into()),
+        Event::ModifiersChanged(Modifiers::SHIFT),
+        key(true, Modifiers::SHIFT),
+        key(false, Modifiers::SHIFT),
+        Event::ModifiersChanged(Modifiers::NONE),
+        Event::Cut,
+    ];
+    let click_arrow = vec![Event::PointerMoved(at), button(true), button(false), key(true, Modifiers::NONE), key(false, Modifiers::NONE)];
+    for (case, events) in [("clipboard callback", clipboard), ("click and ArrowRight", click_arrow)] {
+        let mut u = Ui::new(Session::new());
+        let mut raw = RawInput { events: events.clone(), ..Default::default() };
+        u.app.prepare_raw_input(&u.ctx, &mut raw);
+        assert_eq!(raw.events, events, "{case}: the first frame gets every event in order");
+    }
+}
+
+#[test]
 fn canvas_text_keeps_the_first_letters_after_a_held_click() {
     use egui::{PointerButton, RawInput};
     use figcraft_engine::ToolId;
