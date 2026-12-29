@@ -213,6 +213,10 @@ impl Bridge {
     /// A `figcraft:publish`: the Publish to server dialog for the open file, addressed to the page's
     /// server, or the reason it can't be asked for (nothing changes then).
     fn start_publish(&self, fig: &mut FigApp, name: &str) {
+        if !figcraft_engine::live::ONLINE {
+            self.post_published(&Reply::Error("Online sharing is not available in this edition.".into()));
+            return;
+        }
         let doc = fig.session.ds().ok().map(|d| d.uid);
         let newest = fig.session.live.iter().map(|l| l.id).max().unwrap_or_default();
         let waiting = self.publishing.borrow().is_some();

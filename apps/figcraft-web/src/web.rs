@@ -146,7 +146,7 @@ pub fn start() {
                     fig.note_recovered(recovered);
                     fig.note_shortcuts_left_out(&shortcuts_left_out);
                     // A workspace opens on its files: Home ▸ Online lists the team's.
-                    if workspace.is_some() {
+                    if figcraft_engine::live::ONLINE && workspace.is_some() {
                         fig.ui.home_view.section = figcraft_ui_egui::home::Section::Online;
                     }
                     if let Err(e) = crate::pasted::install(cc.egui_ctx.clone()) {

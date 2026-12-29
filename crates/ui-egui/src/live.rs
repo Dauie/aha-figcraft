@@ -651,7 +651,8 @@ const AVATAR_STEP: f32 = 20.0;
 pub fn people_width(app: &FigApp, ctx: &egui::Context, others: usize) -> f32 {
     let avatars = others + usize::from(agent::shown(app, ctx).is_some());
     // Yours 2 in, a step to each next one, the chevron (16 wide) 10 past the last; 2 to spare.
-    2.0 * AVATAR_R + 22.0 + AVATAR_STEP * avatars as f32
+    let pad = if figcraft_engine::live::ONLINE { 22.0 } else { 4.0 };
+    2.0 * AVATAR_R + pad + AVATAR_STEP * avatars as f32
 }
 
 /// You and the others at the top of the right panel, within `area`: click someone to follow
@@ -671,9 +672,11 @@ pub fn people_bar(app: &mut FigApp, ui: &mut Ui, area: Rect) {
         let fill = color(&i.color);
         (fill, text_on(fill))
     });
-    let peers: Vec<(u32, String, Color32)> = live.peers.values().map(|p| (p.client_id, p.name.clone(), color(&p.color))).collect();
+    let online = figcraft_engine::live::ONLINE;
+    let peers: Vec<(u32, String, Color32)> =
+        live.peers.values().filter(|_| online).map(|p| (p.client_id, p.name.clone(), color(&p.color))).collect();
     let follow = live.follow;
-    let (in_session, spotlighting) = (live.status == Status::Live, live.spotlighting);
+    let (in_session, spotlighting) = (online && live.status == Status::Live, live.spotlighting);
     let can_remove = figcraft_engine::live::can_remove_people(&app.session);
     let mut remove = None;
     let agent = agent::shown(app, ui.ctx()).map(|p| p.name.clone());
@@ -735,14 +738,16 @@ pub fn people_bar(app: &mut FigApp, ui: &mut Ui, area: Rect) {
         x += STEP;
         follow_agent = agent::avatar(ui, pos2(x, cy), R, name, app.session.agent_following());
     }
-    let chev = Rect::from_center_size(pos2(x + R + 10.0, cy), vec2(16.0, 24.0));
-    let cresp = ui.interact(chev, ui.scope_id().with("live_people"), Sense::click());
-    a11y::menu_button(&cresp, tr("People in this file"), a11y::menu_open(&cresp));
-    if cresp.hovered() {
-        ui.painter().rect_filled(chev, CornerRadius::same(4), t.hover);
+    if online {
+        let chev = Rect::from_center_size(pos2(x + R + 10.0, cy), vec2(16.0, 24.0));
+        let cresp = ui.interact(chev, ui.scope_id().with("live_people"), Sense::click());
+        a11y::menu_button(&cresp, tr("People in this file"), a11y::menu_open(&cresp));
+        if cresp.hovered() {
+            ui.painter().rect_filled(chev, CornerRadius::same(4), t.hover);
+        }
+        icons::paint(ui.painter(), Rect::from_center_size(chev.center(), vec2(10.0, 10.0)), Icon::Chevron, t.icon_secondary);
+        clicked = people_menu(app, &cresp, (&me_name, me_fill), &peers, follow).or(clicked);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(chev.center(), vec2(10.0, 10.0)), Icon::Chevron, t.icon_secondary);
-    clicked = people_menu(app, &cresp, (&me_name, me_fill), &peers, follow).or(clicked);
     if let Some(id) = clicked {
         let params = if follow == Some(id) { json!({}) } else { json!({"client": id}) };
         app.run("collab.follow", params);
@@ -1576,6 +1581,9 @@ fn link_rows(app: &mut FigApp, ui: &mut Ui, rows: &[(&str, &String, &str)]) {
 
 /// Open the Join dialog, with `link` in its field (focused).
 pub fn open_join(app: &mut FigApp, link: &str) {
+    if !figcraft_engine::live::ONLINE {
+        return;
+    }
     app.ui.live.join = Some(link.to_string());
     app.ui.live.focus_join = true;
 }

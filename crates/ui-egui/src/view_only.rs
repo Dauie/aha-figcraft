@@ -76,10 +76,13 @@ pub fn embed(app: &mut FigApp, link: Option<&str>, play: bool, start: Option<Str
     app.ui.home = false;
     app.ui.present_view = crate::present::PresentView::default();
     let link = link.map(str::trim).filter(|l| !l.is_empty());
-    let session = link.and_then(|link| app.run("collab.join", json!({ "link": link }))).and_then(|j| j["session"].as_u64());
+    let session = link
+        .filter(|_| figcraft_engine::live::ONLINE)
+        .and_then(|link| app.run("collab.join", json!({ "link": link })))
+        .and_then(|j| j["session"].as_u64());
     let note = match (link, session) {
         (None, _) => Some(tr("This address names no file to show.").to_string()),
-        // `collab.join` said why it can't (shown as an error too).
+        // This edition does not join, or the join reported an error.
         (Some(_), None) => Some(tr("Couldn't open the embedded file.").to_string()),
         _ => None,
     };
